@@ -79,16 +79,41 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error" import.log run.log smoke.log; then exit 1; fi
           grep "SMOKE OK" smoke.log
 
-      - name: Export APK
+      # one small APK per processor type, each its own download
+      - name: Export APKs
         run: |
           mkdir -p build
-          $HOME/godot/godot --headless --export-release "Android" build/payasam.apk
-          test -s build/payasam.apk
+          ALL="armeabi-v7a arm64-v8a x86 x86_64"
+          for pair in armeabi-v7a:32bit-arm arm64-v8a:64bit-arm x86:x86 x86_64:x86_64; do
+            for abi in $ALL; do
+              on=false
+              if [ "$abi" = "${pair%:*}" ]; then on=true; fi
+              sed -i "s|^architectures/$abi=.*|architectures/$abi=$on|" export_presets.cfg
+            done
+            $HOME/godot/godot --headless --export-release "Android" "build/payasam-${pair#*:}.apk"
+            test -s "build/payasam-${pair#*:}.apk"
+          done
+          ls -l build
 
       - uses: actions/upload-artifact@v4
         with:
-          name: payasam-simulator-apk
-          path: build/payasam.apk
+          name: payasam-32bit-arm
+          path: build/payasam-32bit-arm.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payasam-64bit-arm
+          path: build/payasam-64bit-arm.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payasam-x86
+          path: build/payasam-x86.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payasam-x86_64
+          path: build/payasam-x86_64.apk
 
       - name: Vulkan screenshots (also catches shader errors)
         run: |

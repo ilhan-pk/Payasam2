@@ -28,7 +28,7 @@ One graphics mode, built to run smoothly on low-end phones.
   shade, and ground shadows are painted once (`scripts/baker.gd`).
 - Still parts are merged into few meshes to keep draw calls low.
 - Back-face, frustum and occlusion culling; 60 fps cap; 3D resolution adapts.
-- APK includes 32-bit and 64-bit ARM and x86. Android 7 or newer.
+- Separate APKs for 32-bit ARM, 64-bit ARM, x86 and x86_64. Android 7 or newer.
 
 ## Town
 
@@ -40,7 +40,8 @@ then street lamps and a cinema, a clock tower and your own hoarding, then festiv
 **Godot editor:** import `project.godot` and press Play. The mouse works as a finger.
 
 **APK without a PC:** push the whole folder (including `.github`) to GitHub, open the
-Actions tab, and download `payasam-simulator-apk` from the finished build.
+Actions tab, and download one APK from the finished build: `payasam-64bit-arm` for most phones,
+`payasam-32bit-arm` for older ones, `payasam-x86` / `payasam-x86_64` for emulators.
 Uninstall any earlier APK first. Builds are signed with a new key each time unless
 you add the keystore secrets described in `.github/workflows/android.yml`.
 
