@@ -14,7 +14,7 @@ const FRONT_POS = Vector3(0, 3.0, -10.5)
 const SIDE_POS = Vector3(10.0, 7.5, -2.0)
 const FRONT_PITCH = -0.24
 # direction towards the low evening sun
-const SUN_DIR = Vector3(-0.7, 0.3, 0.55)
+const SUN_DIR = Vector3(-0.7, 0.45, 0.55)
 const SKY = preload("res://shaders/sky.gdshader")
 
 var game
@@ -27,7 +27,7 @@ var city_stage = -1
 var walkers = []
 var traffic2
 var baked_light
-var render_scale = 0.8
+var render_scale = 0.9
 var day_now = Vector3.ONE
 var fps_wait = 3.0
 var lorry
@@ -73,6 +73,7 @@ var blend = 0.0
 
 
 func _ready():
+	Kit.stains = []
 	_build_sky()
 	_build_street()
 	_build_clutter()
@@ -122,7 +123,8 @@ func _build_sky():
 	add_child(we)
 
 	var view = get_viewport()
-	view.msaa_3d = Viewport.MSAA_DISABLED
+	# smooth edges; cheap on phone graphics chips
+	view.msaa_3d = Viewport.MSAA_2X
 	view.scaling_3d_scale = render_scale
 
 
@@ -133,11 +135,14 @@ func _keep_smooth(delta):
 		return
 	fps_wait = 2.0
 	var fps = Engine.get_frames_per_second()
+	if fps < 40 and render_scale <= 0.7:
+		# last resort on very slow phones
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	if fps < 45:
 		render_scale -= 0.07
 	elif fps > 56:
 		render_scale += 0.04
-	render_scale = clampf(render_scale, 0.55, 0.9)
+	render_scale = clampf(render_scale, 0.7, 1.0)
 	get_viewport().scaling_3d_scale = render_scale
 
 
@@ -426,7 +431,8 @@ func _update_walkers():
 		var x = (fposmod(clock * (0.7 + (i % 3) * 0.2) + i * 6.7, 36.0) - 18.0) * way
 		walkers[i].position = Vector3(x, 0.1 + absf(sin(clock * 6.0 + i)) * 0.05, -16.6 - (i % 3) * 0.6)
 		walkers[i].rotation.y = way * PI * 0.5
-		Models.animate(walkers[i], clock * (0.8 + (i % 3) * 0.1) + i, "walk")
+		if (Engine.get_process_frames() + i) % 2 == 0:
+			Models.animate(walkers[i], clock * (0.8 + (i % 3) * 0.1) + i, "walk")
 
 
 func rebuild_if_needed():

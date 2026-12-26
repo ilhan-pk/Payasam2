@@ -6,6 +6,15 @@ extends RefCounted
 const FONT = preload("res://assets/FreeSansBold.ttf")
 const SURFACE = preload("res://shaders/surface.gdshader")
 const BLOB = preload("res://shaders/blob.gdshader")
+const DETAIL = preload("res://assets/detail.png")
+const LAYERS = 10
+# surface type: [texture layer in assets/detail.png, repeats per metre]
+const STYLES = {
+	"paint": [1, 0.5], "wall": [1, 0.55], "wood": [2, 0.8], "cloth": [3, 2.0],
+	"skin": [0, 1.0], "plain": [0, 1.0], "metal": [4, 1.6], "vehicle": [4, 0.8],
+	"tin": [5, 0.7], "ground": [6, 0.35], "road": [7, 0.4], "leaf": [8, 1.4],
+	"water": [9, 0.18],
+}
 
 static var _mats = {}
 static var _meshes = {}
@@ -13,17 +22,38 @@ static var _arrays = {}
 static var _paint_mat = null
 static var _bake = null
 static var _day = Vector3.ONE
+static var _style = "paint"
+static var _detail = null
+# soft patches under still scenery, painted into the ground: [AABB, strength]
+static var stains = []
 
 
-# Surface types no longer change how things are drawn. Kept so that the
-# building code can still say what each part is made of.
-static func use(_style_name, _moving = false):
-	pass
+# Picks the surface type, and so the texture, for whatever is built next.
+static func use(style_name, _moving = false):
+	_style = style_name
+
+
+static func _textures():
+	if _detail == null:
+		var strip = DETAIL.get_image()
+		if strip.is_compressed():
+			strip.decompress()
+		strip.convert(Image.FORMAT_RGB8)
+		var side = strip.get_width()
+		var images = []
+		for i in range(LAYERS):
+			var layer = strip.get_region(Rect2i(0, i * side, side, side))
+			layer.generate_mipmaps()
+			images.append(layer)
+		_detail = Texture2DArray.new()
+		_detail.create_from_images(images)
+	return _detail
 
 
 static func _surface():
 	var m = ShaderMaterial.new()
 	m.shader = SURFACE
+	m.set_shader_parameter("detail", _textures())
 	m.set_shader_parameter("day_tint", _day)
 	m.set_shader_parameter("bake_tex", _bake)
 	m.set_shader_parameter("baked", _bake != null)
@@ -62,7 +92,7 @@ static func occluder(parent, dims, pos):
 
 
 static func mat(color, unshaded = false, _metal = 0.0):
-	var key = "%s|%s" % [color.to_html(), unshaded]
+	var key = "%s|%s|%s" % [color.to_html(), unshaded, _style]
 	if _mats.has(key):
 		return _mats[key]
 	var m
@@ -73,7 +103,11 @@ static func mat(color, unshaded = false, _metal = 0.0):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	else:
 		m = _surface()
+		var info = STYLES[_style]
+		var tex = Vector2(0, 1.0) if unshaded else Vector2(info[0], info[1])
 		m.set_shader_parameter("tint", color)
+		m.set_shader_parameter("tex_info", tex)
+		m.set_meta("tex", tex)
 		m.set_shader_parameter("full_bright", 1.0 if unshaded else 0.0)
 		# what squash() needs to carry the colour into a merged mesh
 		m.set_meta("paint", Color(color.r, color.g, color.b, 0.0 if unshaded else 1.0))
@@ -88,7 +122,7 @@ static func squash(node):
 	for child in node.get_children():
 		if child is MeshInstance3D and child.get_child_count() == 0 and child.visible \
 				and not child.has_meta("keep") and child.material_override.has_meta("paint"):
-			parts.append([child.mesh, child.transform, child.material_override.get_meta("paint")])
+			parts.append([child.mesh, child.transform, child.material_override.get_meta("paint"), child.material_override.get_meta("tex")])
 			node.remove_child(child)
 			child.free()
 		elif child is Node3D:
@@ -112,11 +146,16 @@ static func _gather(node, xform, cells):
 			continue
 		var t = xform * child.transform
 		_gather(child, t, cells)
+		if child is MeshInstance3D and child.has_meta("stain"):
+			stains.append([t * child.mesh.get_aabb().grow(-0.15), child.get_meta("stain")])
+			node.remove_child(child)
+			child.free()
+			continue
 		if child is MeshInstance3D and child.material_override.has_meta("paint"):
 			var cell = Vector2i(floori((t.origin.x + 8.0) / 16.0), floori(t.origin.z / 20.0))
 			if not cells.has(cell):
 				cells[cell] = []
-			cells[cell].append([child.mesh, t, child.material_override.get_meta("paint")])
+			cells[cell].append([child.mesh, t, child.material_override.get_meta("paint"), child.material_override.get_meta("tex")])
 			if child.get_child_count() == 0:
 				node.remove_child(child)
 				child.free()
@@ -126,6 +165,7 @@ static func _combine(parent, parts):
 	var verts = PackedVector3Array()
 	var normals = PackedVector3Array()
 	var colors = PackedColorArray()
+	var textures = PackedVector2Array()
 	var indices = PackedInt32Array()
 	for part in parts:
 		var mesh = part[0]
@@ -140,6 +180,10 @@ static func _combine(parent, parts):
 		paint.resize(source[Mesh.ARRAY_VERTEX].size())
 		paint.fill(part[2])
 		colors.append_array(paint)
+		var tex = PackedVector2Array()
+		tex.resize(paint.size())
+		tex.fill(part[3])
+		textures.append_array(tex)
 		for i in source[Mesh.ARRAY_INDEX]:
 			indices.append(base + i)
 	var arrays = []
@@ -147,6 +191,7 @@ static func _combine(parent, parts):
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV2] = textures
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var merged = ArrayMesh.new()
 	merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -268,6 +313,7 @@ static func contact(parent, pos, width, depth, strength = 0.55, square = 0.0):
 	mi.mesh = _meshes[key]
 	mi.material_override = _mats[mat_key]
 	mi.position = pos
+	mi.set_meta("stain", strength)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi

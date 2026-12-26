@@ -99,6 +99,9 @@ func _process(delta):
 	if game == null:
 		return
 	game.paused = modal != null or drawer.visible or world.showing()
+	sfx.loop("street", true)
+	sfx.loop("boil", not game.paused and game.cooking_count() > 0)
+	sfx.loop("rain", game.event.get("type", "") == "rain")
 	hud.visible = not world.showing() and modal == null
 	toast_time -= delta
 	toast_label.visible = toast_time > 0.0

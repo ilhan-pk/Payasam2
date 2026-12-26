@@ -1,49 +1,76 @@
 extends RefCounted
-# Baked lighting for the ground. The sun's shadows and the dark patches at the
-# foot of every building are worked out once, when the town is built, and stored
-# in a small texture: red = sunlight, green = openness. It costs nothing per frame.
+# Baked lighting for the ground. Sun shadows and the dark patches where things
+# meet the floor are painted once, when the town is built, then blurred into
+# soft edges: red = sunlight, green = openness. It costs nothing per frame.
 
 const AREA = Rect2(-32.0, -30.0, 64.0, 44.0) # x, z
-const WIDTH = 384
-const HEIGHT = 264
-const AO_REACH = 0.9
+const SIZE = Vector2i(512, 352)
+const HALF = Vector2i(256, 176)
+const Kit = preload("res://scripts/kit.gd")
+
+# things that throw a shadow but do not hide others: [centre, size]
+const CASTERS = [
+	[Vector3(0, 3.3, 1.35), Vector3(8.2, 0.12, 3.9)], # shop roof
+	[Vector3(0, 0.5, 0.0), Vector3(7.0, 1.0, 0.75)], # counter
+	[Vector3(-3.75, 1.6, -0.35), Vector3(0.18, 3.2, 0.18)],
+	[Vector3(3.75, 1.6, -0.35), Vector3(0.18, 3.2, 0.18)],
+	[Vector3(5.6, 0.45, -2.3), Vector3(0.6, 0.9, 0.6)], # drums
+	[Vector3(6.3, 0.45, -2.9), Vector3(0.6, 0.9, 0.6)],
+	[Vector3(6.4, 0.45, -1.9), Vector3(0.6, 0.9, 0.6)],
+	[Vector3(-8.6, 2.6, -14.2), Vector3(0.25, 5.2, 0.25)], # poles
+	[Vector3(8.6, 2.6, -14.2), Vector3(0.25, 5.2, 0.25)],
+]
 
 
 # palms: [position, height] of each tree that should throw a shadow
 static func bake(root, sun_dir, palms = []):
+	var sun = _blank()
+	var open = _blank()
+	var dir = sun_dir.normalized()
 	var boxes = []
 	_collect(root, boxes)
-	var sun = PackedFloat32Array()
-	var open = PackedFloat32Array()
-	sun.resize(WIDTH * HEIGHT)
-	sun.fill(1.0)
-	open.resize(WIDTH * HEIGHT)
-	open.fill(1.0)
-	var dir = sun_dir.normalized()
 	for box in boxes:
-		_cast_shadow(sun, box, dir)
 		if box.position.y < 0.5:
-			_darken_foot(open, box)
+			_rect(open, box.grow(0.35), 0.55)
+	for c in CASTERS:
+		boxes.append(AABB(c[0] - c[1] * 0.5, c[1]))
+	for box in boxes:
+		_shadow(sun, box, dir)
 	for palm in palms:
-		# a trunk line and a leafy blob, cast away from the sun
-		var away = Vector3(-dir.x, 0, -dir.z).normalized() * palm[1] * 0.8
-		for i in range(8):
-			_stamp(sun, palm[0] + away * (i / 8.0), 0.22, 0.25)
-		_stamp(sun, palm[0] + away, 1.5, 0.3)
+		# a thin trunk line and a leafy head, cast away from the sun
+		var foot = Vector2(palm[0].x, palm[0].z)
+		var head = foot - Vector2(dir.x, dir.z).normalized() * palm[1] * 0.8
+		var side = (head - foot).orthogonal().normalized() * 0.14
+		_fill(sun, PackedVector2Array([foot - side, head - side, head + side, foot + side]), 0.2)
+		var crown = PackedVector2Array()
+		for i in range(14):
+			crown.append(head + Vector2.from_angle(TAU * i / 14.0) * (1.6 if i % 2 == 0 else 0.8))
+		_fill(sun, crown, 0.3)
+	for stain in Kit.stains:
+		_rect(open, stain[0], 1.0 - stain[1] * 0.6)
+	var red = _soften(sun)
+	var green = _soften(open)
 	var data = PackedByteArray()
-	data.resize(WIDTH * HEIGHT * 2)
-	for y in range(HEIGHT):
-		for x in range(WIDTH):
-			# average the neighbours so shadow edges are soft
-			var total = 0.0
-			for dy in [-1, 0, 1]:
-				for dx in [-1, 0, 1]:
-					total += sun[clampi(y + dy, 0, HEIGHT - 1) * WIDTH + clampi(x + dx, 0, WIDTH - 1)]
-			var i = y * WIDTH + x
-			data[i * 2] = int(total / 9.0 * 255.0)
-			data[i * 2 + 1] = int(open[i] * 255.0)
-	var image = Image.create_from_data(WIDTH, HEIGHT, false, Image.FORMAT_RG8, data)
+	data.resize(red.size() * 2)
+	for i in range(red.size()):
+		data[i * 2] = red[i]
+		data[i * 2 + 1] = green[i]
+	var image = Image.create_from_data(HALF.x, HALF.y, false, Image.FORMAT_RG8, data)
 	return ImageTexture.create_from_image(image)
+
+
+static func _blank():
+	var image = Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_L8)
+	image.fill(Color.WHITE)
+	return image
+
+
+# averaging down and back up blurs the hard edges into soft ones
+static func _soften(image):
+	image.shrink_x2()
+	image.shrink_x2()
+	image.resize(HALF.x, HALF.y, Image.INTERPOLATE_CUBIC)
+	return image.get_data()
 
 
 static func _collect(node, boxes):
@@ -56,45 +83,49 @@ static func _collect(node, boxes):
 		_collect(child, boxes)
 
 
-static func _texel_range(from, to, origin, length, count):
-	var first = clampi(int((from - origin) / length * count), 0, count)
-	var last = clampi(int((to - origin) / length * count) + 1, 0, count)
-	return range(first, last)
+static func _shadow(image, box, dir):
+	var points = PackedVector2Array()
+	for i in range(8):
+		var corner = box.get_endpoint(i)
+		var drop = maxf(corner.y, 0.0) / maxf(dir.y, 0.05)
+		points.append(Vector2(corner.x - dir.x * drop, corner.z - dir.z * drop))
+	_fill(image, Geometry2D.convex_hull(points), 0.0)
 
 
-static func _world(x, y):
-	return Vector3(AREA.position.x + (x + 0.5) / WIDTH * AREA.size.x, 0.02,
-		AREA.position.y + (y + 0.5) / HEIGHT * AREA.size.y)
+static func _rect(image, box, value):
+	var a = Vector2(box.position.x, box.position.z)
+	var b = Vector2(box.end.x, box.end.z)
+	_fill(image, PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]), value)
 
 
-static func _cast_shadow(sun, box, dir):
-	# the shadow can only fall between the box and its projection away from the sun
-	var reach = Vector3(-dir.x, 0, -dir.z) * (box.end.y / maxf(dir.y, 0.05))
-	var low = box.position.min(box.position + reach)
-	var high = box.end.max(box.end + reach)
-	for y in _texel_range(low.z, high.z, AREA.position.y, AREA.size.y, HEIGHT):
-		for x in _texel_range(low.x, high.x, AREA.position.x, AREA.size.x, WIDTH):
-			if box.intersects_ray(_world(x, y), dir) != null:
-				sun[y * WIDTH + x] = 0.0
-
-
-# a soft round shadow
-static func _stamp(sun, centre, radius, strength):
-	for y in _texel_range(centre.z - radius, centre.z + radius, AREA.position.y, AREA.size.y, HEIGHT):
-		for x in _texel_range(centre.x - radius, centre.x + radius, AREA.position.x, AREA.size.x, WIDTH):
-			var p = _world(x, y)
-			var near = 1.0 - Vector2(p.x - centre.x, p.z - centre.z).length() / radius
-			if near > 0.0:
-				var i = y * WIDTH + x
-				sun[i] = minf(sun[i], 1.0 - minf(1.0, near * 2.0) * (1.0 - strength))
-
-
-static func _darken_foot(open, box):
-	for y in _texel_range(box.position.z - AO_REACH, box.end.z + AO_REACH, AREA.position.y, AREA.size.y, HEIGHT):
-		for x in _texel_range(box.position.x - AO_REACH, box.end.x + AO_REACH, AREA.position.x, AREA.size.x, WIDTH):
-			var p = _world(x, y)
-			var dx = maxf(maxf(box.position.x - p.x, p.x - box.end.x), 0.0)
-			var dz = maxf(maxf(box.position.z - p.z, p.z - box.end.z), 0.0)
-			var near = 1.0 - clampf(Vector2(dx, dz).length() / AO_REACH, 0.0, 1.0)
-			var i = y * WIDTH + x
-			open[i] = minf(open[i], 1.0 - 0.5 * near)
+# Paints a polygon given in world x, z, one row at a time; keeps the darkest.
+static func _fill(image, world_points, value):
+	var scale = Vector2(SIZE) / AREA.size
+	var points = []
+	for p in world_points:
+		points.append((p - AREA.position) * scale)
+	var top = INF
+	var bottom = -INF
+	for p in points:
+		top = minf(top, p.y)
+		bottom = maxf(bottom, p.y)
+	for y in range(clampi(int(top), 0, SIZE.y), clampi(int(bottom) + 1, 0, SIZE.y)):
+		var crossings = []
+		var row = y + 0.5
+		for i in range(points.size()):
+			var a = points[i]
+			var b = points[(i + 1) % points.size()]
+			if (a.y <= row) != (b.y <= row):
+				crossings.append(a.x + (row - a.y) / (b.y - a.y) * (b.x - a.x))
+		crossings.sort()
+		for i in range(0, crossings.size() - 1, 2):
+			var from = clampi(int(round(crossings[i])), 0, SIZE.x)
+			var to = clampi(int(round(crossings[i + 1])), 0, SIZE.x)
+			if value <= 0.0:
+				# full shadow is darkest of all, so the row can be filled at once
+				if to > from:
+					image.fill_rect(Rect2i(from, y, to - from, 1), Color.BLACK)
+				continue
+			for x in range(from, to):
+				if image.get_pixel(x, y).r > value:
+					image.set_pixel(x, y, Color(value, value, value))

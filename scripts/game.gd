@@ -203,6 +203,7 @@ func serve(c, by_helper = false):
 	c["happy"] = true
 	c["leave"] = 0.0
 	sound.emit("coin")
+	sound.emit("pour")
 	if not by_helper:
 		served_one.emit()
 	if person["look"] == "neta":
@@ -309,6 +310,7 @@ func start_event(type):
 		bus_left = 4
 		bus_timer = 2.5
 		toast.emit("KSRTC bus stopped! Rush time!")
+		sound.emit("horn")
 	elif type == "crow":
 		event = {"type": type, "time": 6.0, "x": randf_range(-2.0, 2.0)}
 		toast.emit("A crow is eyeing your payasam. TAP IT!")
