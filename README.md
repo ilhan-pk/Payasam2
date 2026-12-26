@@ -21,18 +21,14 @@ A first person, 3D Kerala payasam shop game for Android, made with Godot 4 (4.4 
 
 ## Graphics
 
-- Vulkan (Godot Mobile renderer), falling back to OpenGL on phones without it.
-- Procedural dirt, rust, tar and normal maps (`scripts/kit.gd`, `shaders/surface.gdshader`).
-- Low golden-hour sun made from a spotlight, filtered soft shadows, wet road,
-  ACES tone mapping, colour grade, vignette and film grain.
-- Ambient occlusion is painted by the shader and contact shadows, because the
-  Mobile renderer has no screen-space AO.
-- Baked lighting (`scripts/baker.gd`): ground shadows and dark corners are computed
-  once when the town is built. Fast mode shows the baked sun shadows.
-- Culling: back faces, frustum (the town is merged per map cell) and occlusion
-  (64-bit ARM phones).
-- 60 fps cap, and the 3D resolution drops a little when the phone struggles.
-- The **HD / Fast** button turns off shadows, glow and reflections for slower phones.
+One graphics mode, built to run smoothly on low-end phones.
+
+- Vulkan (Godot Mobile renderer), falling back to OpenGL.
+- No live lights, shadows or screen effects. A cheap shader gives warm sun and cool
+  shade, and ground shadows are painted once (`scripts/baker.gd`).
+- Still parts are merged into few meshes to keep draw calls low.
+- Back-face, frustum and occlusion culling; 60 fps cap; 3D resolution adapts.
+- APK includes 32-bit and 64-bit ARM and x86. Android 7 or newer.
 
 ## Town
 

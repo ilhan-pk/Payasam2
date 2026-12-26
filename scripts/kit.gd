@@ -1,72 +1,53 @@
 extends RefCounted
-# Helpers for building low-poly 3D objects from code. Meshes, materials and the
-# procedural textures are cached and shared, which keeps phones fast.
+# Helpers for building low-poly 3D objects from code. Meshes and materials are
+# cached and shared, and finished objects are squashed into few meshes, which
+# keeps phones fast.
 
 const FONT = preload("res://assets/FreeSansBold.ttf")
 const SURFACE = preload("res://shaders/surface.gdshader")
 const BLOB = preload("res://shaders/blob.gdshader")
-const TEX = 256
 
-# dirt, rust, bump, texture scale, roughness, normal map, wet, stretch
-const STYLES = {
-	"paint": [0.35, 0.05, 0.35, 0.9, 0.72, "dents", 0.0, Vector3.ONE],
-	"wall": [0.3, 0.0, 0.35, 0.6, 0.9, "dents", 0.0, Vector3.ONE],
-	"wood": [0.3, 0.0, 0.6, 1.0, 0.7, "folds", 0.0, Vector3(3.0, 0.5, 3.0)],
-	"cloth": [0.12, 0.0, 0.75, 2.0, 0.95, "folds", 0.0, Vector3(1.6, 0.6, 1.6)],
-	"skin": [0.03, 0.0, 0.12, 3.0, 0.62, "dents", 0.0, Vector3.ONE],
-	"plain": [0.0, 0.0, 0.15, 2.0, 0.6, "dents", 0.0, Vector3.ONE],
-	"metal": [0.2, 0.12, 0.45, 2.2, 0.3, "dents", 0.0, Vector3.ONE],
-	"vehicle": [0.45, 0.4, 0.35, 0.9, 0.55, "dents", 0.0, Vector3.ONE],
-	"tin": [0.4, 0.8, 0.5, 0.8, 0.55, "dents", 0.0, Vector3.ONE],
-	"ground": [0.25, 0.0, 0.45, 0.7, 0.95, "gravel", 0.3, Vector3.ONE],
-	"road": [0.2, 0.0, 0.85, 1.0, 0.8, "gravel", 0.85, Vector3.ONE],
-	"water": [0.0, 0.0, 0.18, 0.3, 0.06, "folds", 0.0, Vector3.ONE],
-	"leaf": [0.08, 0.0, 0.5, 2.0, 0.55, "folds", 0.0, Vector3.ONE],
-}
-
-static var style = "paint"
-static var local = false
 static var _mats = {}
 static var _meshes = {}
-static var _tex = {}
+static var _arrays = {}
+static var _paint_mat = null
+static var _bake = null
+static var _day = Vector3.ONE
 
 
-# Picks the surface type for whatever is built next. "moving" is for things
-# that walk or drive, so their texture does not slide over them.
-static func use(style_name, moving = false):
-	style = style_name
-	local = moving
+# Surface types no longer change how things are drawn. Kept so that the
+# building code can still say what each part is made of.
+static func use(_style_name, _moving = false):
+	pass
 
 
-static func _noise(kind, frequency, seed_value):
-	var n = FastNoiseLite.new()
-	n.noise_type = kind
-	n.frequency = frequency
-	n.seed = seed_value
-	n.fractal_octaves = 4
-	return n
+static func _surface():
+	var m = ShaderMaterial.new()
+	m.shader = SURFACE
+	m.set_shader_parameter("day_tint", _day)
+	m.set_shader_parameter("bake_tex", _bake)
+	m.set_shader_parameter("baked", _bake != null)
+	return m
 
 
-static func _normal_map(noise, strength):
-	var img = noise.get_seamless_image(TEX, TEX)
-	img.bump_map_to_normal_map(strength)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-
-# the baked ground lighting, shared by every solid material
-static var bake_tex = null
-static var bake_sun = 0.0
-
-
-static func set_bake(tex, sun_amount):
-	bake_tex = tex
-	bake_sun = sun_amount
-	for m in _mats.values():
+static func _set_all(param, value):
+	var list = _mats.values()
+	list.append(_paint_mat)
+	for m in list:
 		if m is ShaderMaterial and m.shader == SURFACE:
-			m.set_shader_parameter("bake_tex", bake_tex)
-			m.set_shader_parameter("bake_sun", bake_sun)
-			m.set_shader_parameter("baked", bake_tex != null)
+			m.set_shader_parameter(param, value)
+
+
+static func set_bake(tex):
+	_bake = tex
+	_set_all("bake_tex", tex)
+	_set_all("baked", tex != null)
+
+
+# Tints the whole world: evening, rain, power cut.
+static func set_day(tint):
+	_day = tint
+	_set_all("day_tint", tint)
 
 
 # A solid block that hides what is behind it, and casts the baked shadows.
@@ -80,71 +61,103 @@ static func occluder(parent, dims, pos):
 	return o
 
 
-static func textures():
-	if not _tex.is_empty():
-		return _tex
-	# red: big dirt blotches, green: fine grain
-	var blotch = _noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.018, 11).get_seamless_image(TEX, TEX)
-	var grain = _noise(FastNoiseLite.TYPE_CELLULAR, 0.09, 5).get_seamless_image(TEX, TEX)
-	var packed = Image.create(TEX, TEX, false, Image.FORMAT_RGB8)
-	for y in range(TEX):
-		for x in range(TEX):
-			packed.set_pixel(x, y, Color(blotch.get_pixel(x, y).r, grain.get_pixel(x, y).r, 0.0))
-	packed.generate_mipmaps()
-	_tex["grime"] = ImageTexture.create_from_image(packed)
-
-	var dents = _noise(FastNoiseLite.TYPE_CELLULAR, 0.028, 3)
-	dents.fractal_type = FastNoiseLite.FRACTAL_NONE
-	_tex["dents"] = _normal_map(dents, 5.0)
-	var folds = _noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.016, 21)
-	folds.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	folds.domain_warp_enabled = true
-	folds.domain_warp_amplitude = 20.0
-	_tex["folds"] = _normal_map(folds, 7.0)
-	_tex["gravel"] = _normal_map(_noise(FastNoiseLite.TYPE_CELLULAR, 0.11, 8), 4.0)
-	return _tex
-
-
-static func mat(color, unshaded = false, metal = 0.0):
-	var surface = style
-	if metal > 0.0 and surface != "vehicle":
-		surface = "metal"
-	var key = "%s|%s|%s|%s|%s" % [color.to_html(), unshaded, metal, surface, local]
+static func mat(color, unshaded = false, _metal = 0.0):
+	var key = "%s|%s" % [color.to_html(), unshaded]
 	if _mats.has(key):
 		return _mats[key]
 	var m
-	if unshaded or color.a < 1.0:
+	if color.a < 1.0:
 		m = StandardMaterial3D.new()
 		m.albedo_color = color
-		if unshaded:
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		if color.a < 1.0:
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		elif unshaded:
-			# brighter than white, so flames and bulbs glow
-			m.albedo_color = Color(color.r * 1.7, color.g * 1.7, color.b * 1.7)
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	else:
-		var s = STYLES[surface]
-		var tex = textures()
-		m = ShaderMaterial.new()
-		m.shader = SURFACE
+		m = _surface()
 		m.set_shader_parameter("tint", color)
-		m.set_shader_parameter("metal", metal)
-		m.set_shader_parameter("dirt", s[0])
-		m.set_shader_parameter("rust", s[1])
-		m.set_shader_parameter("bump", s[2])
-		m.set_shader_parameter("tex_scale", s[3])
-		m.set_shader_parameter("base_rough", s[4])
-		m.set_shader_parameter("normal_tex", tex[s[5]])
-		m.set_shader_parameter("wet", s[6])
-		m.set_shader_parameter("stretch", s[7])
-		m.set_shader_parameter("local_space", local)
-		m.set_shader_parameter("grime_tex", tex["grime"])
-		m.set_shader_parameter("bake_tex", bake_tex)
-		m.set_shader_parameter("bake_sun", bake_sun)
-		m.set_shader_parameter("baked", bake_tex != null)
+		m.set_shader_parameter("full_bright", 1.0 if unshaded else 0.0)
+		# what squash() needs to carry the colour into a merged mesh
+		m.set_meta("paint", Color(color.r, color.g, color.b, 0.0 if unshaded else 1.0))
 	_mats[key] = m
 	return m
+
+
+# Merges the still parts of an object, one mesh per joint, so each person or
+# vehicle costs a few draw calls instead of dozens. Parts marked "keep" stay.
+static func squash(node):
+	var parts = []
+	for child in node.get_children():
+		if child is MeshInstance3D and child.get_child_count() == 0 and child.visible \
+				and not child.has_meta("keep") and child.material_override.has_meta("paint"):
+			parts.append([child.mesh, child.transform, child.material_override.get_meta("paint")])
+			node.remove_child(child)
+			child.free()
+		elif child is Node3D:
+			squash(child)
+	if not parts.is_empty():
+		_combine(node, parts)
+
+
+# Merges everything under "root" into one mesh per map cell, so that the camera
+# can skip the cells behind it. Only for scenery that never moves.
+static func squash_cells(root):
+	var cells = {}
+	_gather(root, Transform3D.IDENTITY, cells)
+	for cell in cells:
+		_combine(root, cells[cell])
+
+
+static func _gather(node, xform, cells):
+	for child in node.get_children():
+		if not child is Node3D:
+			continue
+		var t = xform * child.transform
+		_gather(child, t, cells)
+		if child is MeshInstance3D and child.material_override.has_meta("paint"):
+			var cell = Vector2i(floori((t.origin.x + 8.0) / 16.0), floori(t.origin.z / 20.0))
+			if not cells.has(cell):
+				cells[cell] = []
+			cells[cell].append([child.mesh, t, child.material_override.get_meta("paint")])
+			if child.get_child_count() == 0:
+				node.remove_child(child)
+				child.free()
+
+
+static func _combine(parent, parts):
+	var verts = PackedVector3Array()
+	var normals = PackedVector3Array()
+	var colors = PackedColorArray()
+	var indices = PackedInt32Array()
+	for part in parts:
+		var mesh = part[0]
+		if not _arrays.has(mesh):
+			_arrays[mesh] = mesh.get_mesh_arrays()
+		var source = _arrays[mesh]
+		var t = part[1]
+		var base = verts.size()
+		verts.append_array(t * source[Mesh.ARRAY_VERTEX])
+		normals.append_array(Transform3D(t.basis.inverse().transposed(), Vector3.ZERO) * source[Mesh.ARRAY_NORMAL])
+		var paint = PackedColorArray()
+		paint.resize(source[Mesh.ARRAY_VERTEX].size())
+		paint.fill(part[2])
+		colors.append_array(paint)
+		for i in source[Mesh.ARRAY_INDEX]:
+			indices.append(base + i)
+	var arrays = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var merged = ArrayMesh.new()
+	merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if _paint_mat == null:
+		_paint_mat = _surface()
+		_paint_mat.set_shader_parameter("vertex_paint", true)
+	var mi = MeshInstance3D.new()
+	mi.mesh = merged
+	mi.material_override = _paint_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
 
 
 static func _put(parent, mesh, pos, color, unshaded = false, metal = 0.0):
@@ -152,8 +165,7 @@ static func _put(parent, mesh, pos, color, unshaded = false, metal = 0.0):
 	mi.mesh = mesh
 	mi.material_override = mat(color, unshaded, metal)
 	mi.position = pos
-	if unshaded or color.a < 1.0:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -193,8 +205,8 @@ static func ball(parent, radius, pos, color, stretch = Vector3.ONE, unshaded = f
 		var m = SphereMesh.new()
 		m.radius = radius
 		m.height = radius * 2.0
-		m.radial_segments = 16
-		m.rings = 8
+		m.radial_segments = 10
+		m.rings = 6
 		_meshes[key] = m
 	var mi = _put(parent, _meshes[key], pos, color, unshaded, metal)
 	mi.scale = stretch
@@ -207,8 +219,8 @@ static func ring(parent, inner, outer, pos, color, metal = 0.0):
 		var m = TorusMesh.new()
 		m.inner_radius = inner
 		m.outer_radius = outer
-		m.rings = 20
-		m.ring_segments = 8
+		m.rings = 12
+		m.ring_segments = 5
 		_meshes[key] = m
 	return _put(parent, _meshes[key], pos, color, false, metal)
 

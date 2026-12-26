@@ -19,22 +19,16 @@ const SKY = preload("res://shaders/sky.gdshader")
 
 var game
 var camera
-var sun
 var env
 var sky_mat
 var sky_key = ""
-var fill
-var front_fill
-var stove_light
-var probe
-var road_mats = []
-var far_sun
 var city
 var city_stage = -1
 var walkers = []
 var traffic2
 var baked_light
-var render_scale = 1.0
+var render_scale = 0.8
+var day_now = Vector3.ONE
 var fps_wait = 3.0
 var lorry
 var palms = []
@@ -82,11 +76,9 @@ func _ready():
 	_build_sky()
 	_build_street()
 	_build_clutter()
-	_build_probe()
 	_build_events()
 	_build_camera()
 	rebuild_if_needed()
-	apply_quality()
 	game.served_one.connect(func(): give = 1.0)
 	game.stirred.connect(func(): swing = 1.0)
 
@@ -110,104 +102,28 @@ func _build_sky():
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = SKY
 	sky_mat.set_shader_parameter("sun_dir", SUN_DIR)
-	sky_mat.set_shader_parameter("cloud_tex", Kit.textures()["grime"])
+	var clouds = FastNoiseLite.new()
+	clouds.frequency = 0.018
+	var cloud_image = clouds.get_seamless_image(128, 128)
+	cloud_image.generate_mipmaps()
+	sky_mat.set_shader_parameter("cloud_tex", ImageTexture.create_from_image(cloud_image))
 	var sky = Sky.new()
 	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
 
+	# no live lights, shadows or screen effects: colours come from the shader
 	var we = WorldEnvironment.new()
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#a9bde0")
-	env.ambient_light_energy = 0.6
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	# film look
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
-	env.tonemap_white = 4.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.06
-	env.glow_hdr_threshold = 1.0
-	env.fog_enabled = true
-	env.fog_light_color = Color("#dcc6ae")
-	env.fog_density = 0.005
-	env.fog_sky_affect = 0.0
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = 1.04
-	# teal in the shadows, warm cream in the highlights
-	var grade = Gradient.new()
-	grade.offsets = PackedFloat32Array([0.0, 0.25, 0.55, 0.8, 1.0])
-	grade.colors = PackedColorArray([Color(0.015, 0.03, 0.045), Color(0.23, 0.25, 0.27),
-		Color(0.57, 0.55, 0.52), Color(0.84, 0.80, 0.75), Color(1.0, 0.96, 0.89)])
-	var lut = GradientTexture1D.new()
-	lut.gradient = grade
-	env.adjustment_color_correction = lut
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	we.environment = env
 	add_child(we)
 
-	# The sun is a far away spotlight, set low, with filtered soft shadows.
-	sun = SpotLight3D.new()
-	sun.spot_range = 100.0
-	sun.spot_angle = 30.0
-	sun.spot_attenuation = 0.0
-	sun.spot_angle_attenuation = 0.15
-	sun.light_color = Color("#ffbe6a")
-	sun.light_energy = 2.3
-	sun.shadow_bias = 0.05
-	sun.shadow_normal_bias = 1.2
-	sun.shadow_blur = 1.6
-	add_child(sun)
-	var target = Vector3(0, 1.0, -4.0)
-	sun.look_at_from_position(target + SUN_DIR.normalized() * 45.0, target, Vector3.UP)
-
-	sun.light_cull_mask = 1
-	# the distant town gets its own wide sun without shadows
-	far_sun = SpotLight3D.new()
-	far_sun.spot_range = 200.0
-	far_sun.spot_angle = 62.0
-	far_sun.spot_attenuation = 0.0
-	far_sun.spot_angle_attenuation = 0.1
-	far_sun.light_cull_mask = 2
-	add_child(far_sun)
-	var middle = Vector3(0, 0, -14.0)
-	far_sun.look_at_from_position(middle + SUN_DIR.normalized() * 70.0, middle, Vector3.UP)
-
-	fill = _lamp(Vector3(4.0, 3.0, -3.5), Color("#9db4ff"), 0.45, 12.0)
-	front_fill = _lamp(Vector3(-2.0, 3.0, -6.0), Color("#ffd0a0"), 0.0, 14.0)
-	stove_light = _lamp(Vector3(0, 1.7, 0.5), Color("#ff8a2a"), 0.0, 3.5)
-
-
-func _lamp(pos, color, energy, reach):
-	var l = OmniLight3D.new()
-	l.position = pos
-	l.light_color = color
-	l.light_energy = energy
-	l.omni_range = reach
-	add_child(l)
-	return l
-
-
-func apply_quality():
-	var high = game.high_quality
-	sun.shadow_enabled = high
-	env.glow_enabled = high
-	probe.visible = high
 	var view = get_viewport()
-	view.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
-	render_scale = 1.0 if high else 0.75
+	view.msaa_3d = Viewport.MSAA_DISABLED
 	view.scaling_3d_scale = render_scale
-	_apply_bake()
-	view.positional_shadow_atlas_size = 4096
-	view.set_positional_shadow_atlas_quadrant_subdiv(0, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1)
-
-
-# In Fast mode the live sun shadows are off, so the baked ones stand in.
-func _apply_bake():
-	Kit.set_bake(baked_light, 0.0 if game.high_quality else 1.0)
 
 
 # Lowers the 3D resolution a little when the phone struggles, and restores it.
@@ -217,90 +133,79 @@ func _keep_smooth(delta):
 		return
 	fps_wait = 2.0
 	var fps = Engine.get_frames_per_second()
-	var high = game.high_quality
 	if fps < 45:
-		render_scale -= 0.05
+		render_scale -= 0.07
 	elif fps > 56:
-		render_scale += 0.05
-	render_scale = clampf(render_scale, 0.7 if high else 0.6, 1.0 if high else 0.8)
+		render_scale += 0.04
+	render_scale = clampf(render_scale, 0.55, 0.9)
 	get_viewport().scaling_3d_scale = render_scale
 
 
 # Rusty drums, tar, gravel, sacks, poles and posters.
 func _build_clutter():
+	var still = Kit.node(self)
 	Kit.use("tin")
 	var drums = [[Vector3(5.6, 0, -2.3), Color("#1864ab")], [Vector3(6.3, 0, -2.9), Color("#2b2b2e")], [Vector3(6.4, 0, -1.9), Color("#a61e1e")]]
 	for d in drums:
 		var at = d[0]
-		Kit.contact(self, at + Vector3(0, 0.02, 0), 1.1, 1.1, 0.7)
-		Kit.cyl(self, 0.32, 0.32, 0.9, at + Vector3(0, 0.45, 0), d[1], 16)
+		Kit.contact(still, at + Vector3(0, 0.02, 0), 1.1, 1.1, 0.7)
+		Kit.cyl(still, 0.32, 0.32, 0.9, at + Vector3(0, 0.45, 0), d[1], 16)
 		for y in [0.2, 0.68]:
-			Kit.ring(self, 0.31, 0.35, at + Vector3(0, y, 0), d[1].darkened(0.3))
-	Kit.text(self, "ടാർ", Vector3(6.3, 0.55, -2.57), 0.24, Color("#ffd43b"))
+			Kit.ring(still, 0.31, 0.35, at + Vector3(0, y, 0), d[1].darkened(0.3))
+	Kit.text(still, "ടാർ", Vector3(6.3, 0.55, -2.57), 0.24, Color("#ffd43b"))
 	Kit.use("road")
-	Kit.cyl(self, 0.75, 0.75, 0.012, Vector3(6.0, 0.012, -2.7), Color("#0b0b0c"), 20)
+	Kit.cyl(still, 0.75, 0.75, 0.012, Vector3(6.0, 0.012, -2.7), Color("#0b0b0c"), 20)
 	Kit.use("ground")
-	Kit.contact(self, Vector3(-8.0, 0.02, -2.0), 2.6, 2.6, 0.6)
-	Kit.cyl(self, 0.05, 1.0, 0.75, Vector3(-8.0, 0.37, -2.0), Color("#8a8d91"), 11)
+	Kit.contact(still, Vector3(-8.0, 0.02, -2.0), 2.6, 2.6, 0.6)
+	Kit.cyl(still, 0.05, 1.0, 0.75, Vector3(-8.0, 0.37, -2.0), Color("#8a8d91"), 11)
 	Kit.use("cloth")
 	for spot in [Vector3(-5.1, 0.2, -1.1), Vector3(-5.6, 0.2, -0.7), Vector3(-5.3, 0.52, -0.9)]:
-		Kit.ball(self, 0.32, spot, Color("#b59a6a"), Vector3(1.25, 0.65, 0.9))
-	Kit.contact(self, Vector3(-5.3, 0.02, -0.9), 1.6, 1.3, 0.6)
+		Kit.ball(still, 0.32, spot, Color("#b59a6a"), Vector3(1.25, 0.65, 0.9))
+	Kit.contact(still, Vector3(-5.3, 0.02, -0.9), 1.6, 1.3, 0.6)
 	Kit.use("wall")
 	for x in [-8.6, 8.6]:
-		Kit.cyl(self, 0.11, 0.16, 5.2, Vector3(x, 2.6, -14.2), Color("#77736c"), 8)
-		Kit.box(self, Vector3(1.0, 0.08, 0.1), Vector3(x, 4.8, -14.2), Color("#55514b"))
-		Kit.contact(self, Vector3(x, 0.1, -14.2), 0.9, 0.9, 0.7)
+		Kit.cyl(still, 0.11, 0.16, 5.2, Vector3(x, 2.6, -14.2), Color("#77736c"), 8)
+		Kit.box(still, Vector3(1.0, 0.08, 0.1), Vector3(x, 4.8, -14.2), Color("#55514b"))
+		Kit.contact(still, Vector3(x, 0.1, -14.2), 0.9, 0.9, 0.7)
 	Kit.use("plain")
 	for k in [-0.4, 0.0, 0.4]:
-		Kit.box(self, Vector3(17.2, 0.015, 0.015), Vector3(0, 4.62 + absf(k) * 0.4, -14.2 + k), Color("#141414"))
+		Kit.box(still, Vector3(17.2, 0.015, 0.015), Vector3(0, 4.62 + absf(k) * 0.4, -14.2 + k), Color("#141414"))
 	Kit.use("paint")
 	for x in [-7.2, 7.2]:
-		Kit.box(self, Vector3(0.7, 0.9, 0.02), Vector3(x, 1.7, -14.69), Color("#e8d8a8"))
-		Kit.text(self, "ഉത്സവം", Vector3(x, 1.9, -14.66), 0.17, Color("#c92a2a"))
-		Kit.text(self, "നാളെ!", Vector3(x, 1.55, -14.66), 0.17, Color("#1c1c1c"))
+		Kit.box(still, Vector3(0.7, 0.9, 0.02), Vector3(x, 1.7, -14.69), Color("#e8d8a8"))
+		Kit.text(still, "ഉത്സവം", Vector3(x, 1.9, -14.66), 0.17, Color("#c92a2a"))
+		Kit.text(still, "നാളെ!", Vector3(x, 1.55, -14.66), 0.17, Color("#1c1c1c"))
 	# gaps: under the counter, shop fronts and bridge pillars
-	Kit.contact(self, Vector3(0, 0.02, 0.0), 8.2, 1.9, 0.75, 0.8)
+	Kit.contact(still, Vector3(0, 0.02, 0.0), 8.2, 1.9, 0.75, 0.8)
 	for i in range(5):
-		Kit.contact(self, Vector3((i - 2) * 4.6, 0.11, -18.9), 4.6, 1.3, 0.7, 0.8)
+		Kit.contact(still, Vector3((i - 2) * 4.6, 0.11, -18.9), 4.6, 1.3, 0.7, 0.8)
 	for x in [-7.2, 7.2]:
-		Kit.contact(self, Vector3(x, 0.02, -15.4), 1.9, 2.4, 0.75, 0.7)
+		Kit.contact(still, Vector3(x, 0.02, -15.4), 1.9, 2.4, 0.75, 0.7)
 	Kit.use("paint")
-
-
-func _build_probe():
-	# one-time reflection of the street for the wet road and brass pots
-	probe = ReflectionProbe.new()
-	probe.position = Vector3(0, 2.8, -9.0)
-	probe.size = Vector3(34.0, 9.0, 28.0)
-	probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	probe.box_projection = true
-	probe.intensity = 0.8
-	probe.max_distance = 40.0
-	add_child(probe)
+	Kit.squash_cells(still)
 
 
 func _build_street():
+	var still = Kit.node(self)
 	# ground, road and footpaths
 	Kit.use("ground")
-	Kit.box(self, Vector3(60, 0.2, 33), Vector3(0, -0.12, -5.5), Color("#9c8468"))
+	Kit.box(still, Vector3(60, 0.2, 33), Vector3(0, -0.12, -5.5), Color("#9c8468"))
 	Kit.use("road")
-	var road = Kit.box(self, Vector3(60, 0.02, 10.2), Vector3(0, -0.005, -8.5), Color("#3a3d42"))
-	road_mats = [road.material_override]
+	Kit.box(still, Vector3(60, 0.02, 10.2), Vector3(0, -0.005, -8.5), Color("#3a3d42"))
 	Kit.use("paint")
 	for i in range(-11, 12):
-		Kit.box(self, Vector3(1.2, 0.02, 0.14), Vector3(i * 2.6, 0.008, -8.5), Color("#ffd43b"))
+		Kit.box(still, Vector3(1.2, 0.02, 0.14), Vector3(i * 2.6, 0.008, -8.5), Color("#ffd43b"))
 	for z in [-3.65, -13.35]:
-		Kit.box(self, Vector3(60, 0.02, 0.1), Vector3(0, 0.008, z), Color("#f8f9fa"))
+		Kit.box(still, Vector3(60, 0.02, 0.1), Vector3(0, 0.008, z), Color("#f8f9fa"))
 	Kit.use("ground")
-	Kit.box(self, Vector3(60, 0.12, 5.6), Vector3(0, 0.04, -16.4), Color("#8d8f93"))
+	Kit.box(still, Vector3(60, 0.12, 5.6), Vector3(0, 0.04, -16.4), Color("#8d8f93"))
 	# tiled floor inside your shop
 	Kit.use("wall")
 	for ix in range(10):
 		for iz in range(4):
 			var tile = Color("#b9a58a") if (ix + iz) % 2 == 0 else Color("#8f5b41")
-			Kit.box(self, Vector3(0.79, 0.02, 0.73), Vector3(-3.6 + ix * 0.8, -0.005, 0.8 + iz * 0.75), tile)
-	var back = Kit.node(self, Vector3(0, 0, -5.0))
+			Kit.box(still, Vector3(0.79, 0.02, 0.73), Vector3(-3.6 + ix * 0.8, -0.005, 0.8 + iz * 0.75), tile)
+	var back = Kit.node(still, Vector3(0, 0, -5.0))
 
 	# shops across the road
 	var walls = [Color("#f7c59f"), Color("#a5d8ff"), Color("#ffe066"), Color("#b2f2bb"), Color("#eebefa")]
@@ -337,6 +242,8 @@ func _build_street():
 	for spot in [[-9.5, -1.5, 4.6, 1.0], [9.8, -1.6, 5.2, -1.0], [-12.5, -17.0, 6.0, 1.0], [12.5, -17.0, 5.5, -1.0], [-7.0, 5.0, 5.0, 1.0], [7.5, 6.0, 4.4, -1.0], [-12.0, 2.0, 5.4, -1.0], [12.0, 3.0, 4.8, 1.0]]:
 		palms.append(Models.palm(self, Vector3(spot[0], 0, spot[1]), spot[2], spot[3]))
 
+	Kit.squash_cells(still)
+
 	# backwater behind your shop, seen from outside
 	Kit.use("water")
 	Kit.box(self, Vector3(60, 0.05, 10), Vector3(0, 0.0, 10.5), Color("#3b8ea5"))
@@ -349,6 +256,10 @@ func _build_street():
 	traffic2 = Models.auto_rickshaw(self)
 	lorry = Models.lorry(self)
 	_build_life()
+	for thing in [boat, bridge_auto, traffic, traffic2, lorry]:
+		Kit.squash(thing)
+	for palm in palms:
+		Kit.squash(palm)
 
 	# Onam flower carpet
 	Kit.use("plain")
@@ -368,8 +279,10 @@ func _build_events():
 	bus.visible = false
 	crow = Models.crow(self)
 	crow.visible = false
+	for thing in [cow, elephant, bus, crow]:
+		Kit.squash(thing)
 	rain_root = Kit.node(self)
-	for i in range(110):
+	for i in range(50):
 		var pos = Vector3(randf_range(-9.0, 9.0), randf_range(0.0, 6.0), randf_range(-16.0, -1.0))
 		var d = Kit.box(rain_root, Vector3(0.015, 0.3, 0.015), pos, Color(0.85, 0.92, 1.0, 0.7), true)
 		drops.append(d)
@@ -406,6 +319,7 @@ func _build_camera():
 	var disc = Kit.cyl(pappadam, 0.13, 0.13, 0.012, Vector3.ZERO, Color("#f4c95d"), 18)
 	disc.rotation.x = 1.0
 	held = {"pazham": banana, "pappadam": pappadam}
+	Kit.squash(hands)
 	Kit.use("paint")
 
 
@@ -435,8 +349,11 @@ func _grow_city():
 		remove_child(city)
 		city.queue_free()
 	city = City.build(self, city_stage)
-	baked_light = Baker.bake(self, SUN_DIR)
-	_apply_bake()
+	var trees = []
+	for palm in palms:
+		trees.append([palm.position, palm.get_meta("height")])
+	baked_light = Baker.bake(self, SUN_DIR, trees)
+	Kit.set_bake(baked_light)
 	# more people on the footpath as the town gets busier
 	while walkers.size() < 3 + city_stage * 2:
 		var i = walkers.size()
@@ -468,6 +385,8 @@ func _build_life():
 			wings.append(joint)
 		fly.set_meta("wings", wings)
 		butterflies.append(fly)
+	for thing in birds + butterflies:
+		Kit.squash(thing)
 	# smoke from the tea shop across the road
 	for i in range(8):
 		puffs.append(Kit.ball(self, 0.28, Vector3.ZERO, Color(0.95, 0.93, 0.9, 0.25), Vector3.ONE, true))
@@ -526,6 +445,7 @@ func rebuild_if_needed():
 	_build_shell()
 	_build_counter()
 	_build_extras()
+	Kit.squash(shop)
 
 
 func _build_shell():
@@ -650,6 +570,7 @@ func _build_uruli(key, x):
 		var handle = Kit.ring(root, 0.05, 0.075, Vector3(side * (r + 0.09), 0.36, 0), brass, 0.45)
 		handle.rotation.x = 0.0
 	var liquid = Kit.cyl(root, r * 0.9, r * 0.9, 0.02, Vector3(0, 0.397, 0), info["color"], 20)
+	liquid.set_meta("keep", true)
 
 	var bits = Kit.node(root, Vector3(0, 0.415, 0))
 	for i in range(7):
@@ -939,28 +860,16 @@ func _update_light(delta, type, rainy):
 	# golden all day, deeper orange towards closing time
 	var p = clampf(game.day_time / Data.DAY_LENGTH, 0.0, 1.0)
 	var dusk = smoothstep(0.55, 1.0, p)
-	var color = Color("#ffd6a0").lerp(Color("#ffa65c"), dusk)
-	var strength = 1.9
-	var ambient = 0.7
-	var wet = 0.85
+	var tint = Vector3.ONE.lerp(Vector3(1.08, 0.86, 0.72), dusk)
 	if rainy:
-		color = Color("#a9bdd6")
-		strength = 0.8
-		wet = 1.0
+		tint = Vector3(0.74, 0.80, 0.90)
 	if type == "powercut":
-		strength = 0.3
-		ambient = 0.3
-	var k = minf(1.0, delta * 3.0)
-	sun.light_color = sun.light_color.lerp(color, k)
-	sun.light_energy = lerpf(sun.light_energy, strength, k)
-	far_sun.light_color = sun.light_color
-	far_sun.light_energy = sun.light_energy * 0.85
-	env.ambient_light_energy = lerpf(env.ambient_light_energy, ambient, k)
-	for m in road_mats:
-		m.set_shader_parameter("wet", wet)
-	front_fill.light_energy = blend * 1.3
-	var cooking = game.cooking_count() > 0 and blend < 0.05
-	stove_light.light_energy = 0.8 + sin(clock * 13.0) * 0.15 if cooking else 0.0
+		tint = Vector3(0.38, 0.38, 0.48)
+	var next = day_now.lerp(tint, minf(1.0, delta * 3.0))
+	# touch the materials only when the colour has visibly moved
+	if next.distance_to(day_now) > 0.004 or day_now.distance_to(tint) > 0.02:
+		day_now = next
+		Kit.set_day(day_now)
 
 	# the sky is costly to refresh, so only when its look really changes
 	var key = "%d|%s" % [int(dusk * 4.0), rainy]

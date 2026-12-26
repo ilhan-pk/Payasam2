@@ -49,8 +49,6 @@ func _process(_delta):
 				game.buy_upgrade(key)
 		main._open_drawer("upgrades")
 	elif frame == 9:
-		main._toggle_quality()
-		main._toggle_quality()
 		main._open_drawer("grow")
 	elif frame == 12:
 		main._close_drawer()

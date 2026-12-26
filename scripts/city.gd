@@ -39,43 +39,10 @@ static func build(parent, stage):
 		var side = -1.0 if i % 2 == 0 else 1.0
 		var spot = Vector3(side * (11.5 + fmod(i * 3.7, 24.0)), 0, -18.0 - fmod(i * 5.3, 14.0))
 		Models.palm(trees, spot, 6.0 + (i % 4), side)
-	merge(trees)
-	merge(solid)
+	Kit.squash_cells(trees)
+	Kit.squash_cells(solid)
 	Kit.use("paint")
 	return town
-
-
-# Joins every mesh under "root" that shares a material into one mesh.
-static func merge(root):
-	var groups = {}
-	_collect(root, Transform3D.IDENTITY, groups)
-	for child in root.get_children():
-		root.remove_child(child)
-		child.queue_free()
-	for group in groups:
-		var material = group[0]
-		var st = SurfaceTool.new()
-		for part in groups[group]:
-			st.append_from(part[0], 0, part[1])
-		var mi = MeshInstance3D.new()
-		mi.mesh = st.commit()
-		mi.material_override = material
-		mi.layers = LAYER
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
-
-
-static func _collect(node, xform, groups):
-	for child in node.get_children():
-		if not child is Node3D:
-			continue
-		var t = xform * child.transform
-		if child is MeshInstance3D:
-			var key = [child.material_override, Vector2i(floori((t.origin.x + 8.0) / 16.0), floori(t.origin.z / 20.0))]
-			if not groups.has(key):
-				groups[key] = []
-			groups[key].append([child.mesh, t])
-		_collect(child, t, groups)
 
 
 static func _house(solid, town, x, z, width, height, pick, front = 1.0, label = ""):

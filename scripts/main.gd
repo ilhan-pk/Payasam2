@@ -8,7 +8,6 @@ const Overlay = preload("res://scripts/overlay.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const SPLASH_LOGO = preload("res://assets/splash_logo.png")
 const SPLASH_COLOR = Color("#10241a")
-const FILM = preload("res://shaders/film.gdshader")
 
 const GOLD = Color("#f2c14e")
 const CREAM = Color("#fff3d6")
@@ -26,7 +25,6 @@ var info_label
 var goal_label
 var day_bar
 var sound_button
-var quality_button
 var cook_bar
 var cook_buttons = {}
 var top_buttons = {}
@@ -57,13 +55,6 @@ func _ready():
 	world = World.new()
 	world.game = game
 	add_child(world)
-	var film = ColorRect.new()
-	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var film_mat = ShaderMaterial.new()
-	film_mat.shader = FILM
-	film.material = film_mat
-	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(film)
 	overlay = Overlay.new()
 	overlay.game = game
 	overlay.world = world
@@ -262,11 +253,6 @@ func _build_hud():
 	sound_button.custom_minimum_size = Vector2(82, 70)
 	sound_button.pressed.connect(_toggle_sound)
 	top.add_child(sound_button)
-	quality_button = _button("", Color("#2b6b55"), 22)
-	quality_button.custom_minimum_size = Vector2(72, 70)
-	quality_button.pressed.connect(_toggle_quality)
-	top.add_child(quality_button)
-
 	cook_bar = HBoxContainer.new()
 	cook_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cook_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -550,7 +536,6 @@ func _refresh():
 	money_label.text = str(game.money)
 	info_label.text = "★ %.1f  •  %s" % [game.rating, Data.STAGES[game.stage]["name"]]
 	sound_button.text = "♪ on" if game.sound_on else "♪ off"
-	quality_button.text = "HD" if game.high_quality else "Fast"
 	var festival = "  ★ ഓണം" if game.is_onam() else ""
 	if game.day_time >= Data.DAY_LENGTH:
 		goal_label.text = "Closing time! Serve the last ones."
@@ -576,12 +561,6 @@ func _show_toast(content):
 func _toggle_sound():
 	game.sound_on = not game.sound_on
 	sfx.enabled = game.sound_on
-	game.save_game()
-
-
-func _toggle_quality():
-	game.high_quality = not game.high_quality
-	world.apply_quality()
 	game.save_game()
 
 

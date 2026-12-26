@@ -54,6 +54,7 @@ static func person(parent, look, shirt):
 	Kit.use("plain", true)
 	var cup = Kit.cyl(arms[0], 0.065, 0.05, 0.15, Vector3(-0.09, -0.62, 0), Color("#fff0c2"), 10)
 	cup.visible = false
+	cup.set_meta("keep", true)
 	p.set_meta("cup", cup)
 	Kit.use("skin", true)
 
@@ -70,6 +71,7 @@ static func person(parent, look, shirt):
 	var mouth = []
 	for i in range(3):
 		var bit = Kit.box(head, Vector3(0.055, 0.025, 0.02), Vector3((i - 1) * 0.05, -0.12, 0.245), Color("#5a1a10"))
+		bit.set_meta("keep", true)
 		mouth.append(bit)
 	p.set_meta("mouth", mouth)
 
@@ -138,6 +140,7 @@ static func person(parent, look, shirt):
 
 	if look == "kid":
 		p.scale = Vector3(0.8, 0.8, 0.8)
+	Kit.squash(p)
 	Kit.use("paint")
 	return p
 
@@ -260,7 +263,9 @@ static func crow(parent):
 		Kit.ball(c, 0.022, Vector3(0.27, 0.17, z), Color.WHITE)
 	var wings = []
 	for z in [-0.17, 0.17]:
-		wings.append(Kit.box(c, Vector3(0.24, 0.035, 0.18), Vector3(-0.04, 0.03, z), black))
+		var wing = Kit.box(c, Vector3(0.24, 0.035, 0.18), Vector3(-0.04, 0.03, z), black)
+		wing.set_meta("keep", true)
+		wings.append(wing)
 	Kit.box(c, Vector3(0.2, 0.04, 0.12), Vector3(-0.3, 0.03, 0), black)
 	c.set_meta("wings", wings)
 	Kit.use("paint")
@@ -326,6 +331,7 @@ static func boat(parent):
 
 static func palm(parent, pos, height, lean):
 	var p = Kit.node(parent, pos)
+	p.set_meta("height", height)
 	Kit.use("wood")
 	var trunk = Kit.cyl(p, 0.11, 0.19, height, Vector3(lean * height * 0.06, height * 0.5, 0), Color("#7a5230"), 7)
 	trunk.rotation.z = -lean * 0.12

@@ -9,7 +9,8 @@ const HEIGHT = 264
 const AO_REACH = 0.9
 
 
-static func bake(root, sun_dir):
+# palms: [position, height] of each tree that should throw a shadow
+static func bake(root, sun_dir, palms = []):
 	var boxes = []
 	_collect(root, boxes)
 	var sun = PackedFloat32Array()
@@ -23,6 +24,12 @@ static func bake(root, sun_dir):
 		_cast_shadow(sun, box, dir)
 		if box.position.y < 0.5:
 			_darken_foot(open, box)
+	for palm in palms:
+		# a trunk line and a leafy blob, cast away from the sun
+		var away = Vector3(-dir.x, 0, -dir.z).normalized() * palm[1] * 0.8
+		for i in range(8):
+			_stamp(sun, palm[0] + away * (i / 8.0), 0.22, 0.25)
+		_stamp(sun, palm[0] + away, 1.5, 0.3)
 	var data = PackedByteArray()
 	data.resize(WIDTH * HEIGHT * 2)
 	for y in range(HEIGHT):
@@ -69,6 +76,17 @@ static func _cast_shadow(sun, box, dir):
 		for x in _texel_range(low.x, high.x, AREA.position.x, AREA.size.x, WIDTH):
 			if box.intersects_ray(_world(x, y), dir) != null:
 				sun[y * WIDTH + x] = 0.0
+
+
+# a soft round shadow
+static func _stamp(sun, centre, radius, strength):
+	for y in _texel_range(centre.z - radius, centre.z + radius, AREA.position.y, AREA.size.y, HEIGHT):
+		for x in _texel_range(centre.x - radius, centre.x + radius, AREA.position.x, AREA.size.x, WIDTH):
+			var p = _world(x, y)
+			var near = 1.0 - Vector2(p.x - centre.x, p.z - centre.z).length() / radius
+			if near > 0.0:
+				var i = y * WIDTH + x
+				sun[i] = minf(sun[i], 1.0 - minf(1.0, near * 2.0) * (1.0 - strength))
 
 
 static func _darken_foot(open, box):

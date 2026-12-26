@@ -24,7 +24,6 @@ var unlocked = ["semiya"]
 var levels = {}
 var pots = {}
 var sound_on = true
-var high_quality = true
 var won = false
 var seen_intro = false
 var day = 1
@@ -576,7 +575,7 @@ func save_game():
 		stocks[key] = pots[key]["stock"] + pots[key]["batch"]
 	var d = {"money": money, "earned": earned, "served": served, "lost": lost,
 		"rating": rating, "stage": stage, "unlocked": unlocked, "levels": levels,
-		"stocks": stocks, "sound": sound_on, "hq": high_quality, "won": won, "intro": seen_intro,
+		"stocks": stocks, "sound": sound_on, "won": won, "intro": seen_intro,
 		"day": day, "day_time": day_time, "today": today}
 	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -596,7 +595,6 @@ func load_game():
 	rating = float(d.get("rating", 3.0))
 	stage = clampi(int(d.get("stage", 0)), 0, Data.STAGES.size() - 1)
 	sound_on = bool(d.get("sound", true))
-	high_quality = bool(d.get("hq", true))
 	won = bool(d.get("won", false))
 	seen_intro = bool(d.get("intro", false))
 	day = maxi(1, int(d.get("day", 1)))
