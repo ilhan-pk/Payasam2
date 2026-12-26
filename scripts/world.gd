@@ -104,8 +104,8 @@ func _build_sky():
 	sky_mat.shader = SKY
 	sky_mat.set_shader_parameter("sun_dir", SUN_DIR)
 	var clouds = FastNoiseLite.new()
-	clouds.frequency = 0.018
-	var cloud_image = clouds.get_seamless_image(128, 128)
+	clouds.frequency = 0.012
+	var cloud_image = clouds.get_seamless_image(256, 256)
 	cloud_image.generate_mipmaps()
 	sky_mat.set_shader_parameter("cloud_tex", ImageTexture.create_from_image(cloud_image))
 	var sky = Sky.new()
@@ -194,16 +194,16 @@ func _build_street():
 	var still = Kit.node(self)
 	# ground, road and footpaths
 	Kit.use("ground")
-	Kit.box(still, Vector3(60, 0.2, 33), Vector3(0, -0.12, -5.5), Color("#9c8468"))
+	Kit.box(still, Vector3(170, 0.2, 33), Vector3(0, -0.12, -5.5), Color("#9c8468"))
 	Kit.use("road")
-	Kit.box(still, Vector3(60, 0.02, 10.2), Vector3(0, -0.005, -8.5), Color("#3a3d42"))
+	Kit.box(still, Vector3(170, 0.02, 10.2), Vector3(0, -0.005, -8.5), Color("#3a3d42"))
 	Kit.use("paint")
-	for i in range(-11, 12):
+	for i in range(-30, 31):
 		Kit.box(still, Vector3(1.2, 0.02, 0.14), Vector3(i * 2.6, 0.008, -8.5), Color("#ffd43b"))
 	for z in [-3.65, -13.35]:
-		Kit.box(still, Vector3(60, 0.02, 0.1), Vector3(0, 0.008, z), Color("#f8f9fa"))
+		Kit.box(still, Vector3(170, 0.02, 0.1), Vector3(0, 0.008, z), Color("#f8f9fa"))
 	Kit.use("ground")
-	Kit.box(still, Vector3(60, 0.12, 5.6), Vector3(0, 0.04, -16.4), Color("#8d8f93"))
+	Kit.box(still, Vector3(170, 0.12, 5.6), Vector3(0, 0.04, -16.4), Color("#8d8f93"))
 	# tiled floor inside your shop
 	Kit.use("wall")
 	for ix in range(10):
@@ -234,26 +234,27 @@ func _build_street():
 	# the bridge
 	Kit.use("wall")
 	var concrete = Color("#9aa0a6")
-	Kit.box(back, Vector3(50, 0.55, 2.2), Vector3(0, 3.35, -10.4), concrete)
-	Kit.occluder(back, Vector3(49.8, 0.45, 2.0), Vector3(0, 3.35, -10.4))
-	Kit.box(back, Vector3(50, 0.08, 0.1), Vector3(0, 4.08, -9.34), Color("#f1f3f5"))
-	for i in range(-12, 13):
+	Kit.box(back, Vector3(160, 0.55, 2.2), Vector3(0, 3.35, -10.4), concrete)
+	Kit.occluder(back, Vector3(159.8, 0.45, 2.0), Vector3(0, 3.35, -10.4))
+	Kit.box(back, Vector3(160, 0.08, 0.1), Vector3(0, 4.08, -9.34), Color("#f1f3f5"))
+	for i in range(-52, 53):
 		Kit.box(back, Vector3(0.09, 0.45, 0.09), Vector3(i * 1.5, 3.84, -9.34), Color("#f1f3f5"))
-	for x in [-7.2, 7.2]:
+	for x in [-64.0, -50.0, -36.0, -21.6, -7.2, 7.2, 21.6, 36.0, 50.0, 64.0]:
 		Kit.box(back, Vector3(0.9, 3.2, 1.4), Vector3(x, 1.6, -10.4), concrete.darkened(0.15))
 		Kit.occluder(back, Vector3(0.8, 3.1, 1.3), Vector3(x, 1.6, -10.4))
 	Kit.text(back, "പാലം പണി പുരോഗമിക്കുന്നു", Vector3(0, 3.35, -9.28), 0.3, Color("#ffd43b"))
 
 	for spot in [[-9.5, -1.5, 4.6, 1.0], [9.8, -1.6, 5.2, -1.0], [-12.5, -17.0, 6.0, 1.0], [12.5, -17.0, 5.5, -1.0], [-7.0, 5.0, 5.0, 1.0], [7.5, 6.0, 4.4, -1.0], [-12.0, 2.0, 5.4, -1.0], [12.0, 3.0, 4.8, 1.0]]:
 		palms.append(Models.palm(self, Vector3(spot[0], 0, spot[1]), spot[2], spot[3]))
+	# across the backwater, merged with the rest of the scenery
+	for i in range(36):
+		Models.palm(still, Vector3(-70.0 + i * 4.0, 0, 16.5 + (i % 3)), 3.5 + (i % 4) * 0.5, 1.0 if i % 2 == 0 else -1.0)
 
 	Kit.squash_cells(still)
 
 	# backwater behind your shop, seen from outside
 	Kit.use("water")
-	Kit.box(self, Vector3(60, 0.05, 10), Vector3(0, 0.0, 10.5), Color("#3b8ea5"))
-	for i in range(14):
-		Models.palm(self, Vector3(-26 + i * 4.0, 0, 16.5 + (i % 3)), 3.5 + (i % 4) * 0.5, 1.0 if i % 2 == 0 else -1.0)
+	Kit.box(self, Vector3(170, 0.05, 10), Vector3(0, 0.0, 10.5), Color("#3b8ea5"))
 	boat = Models.boat(self)
 
 	bridge_auto = Models.auto_rickshaw(self)
@@ -838,16 +839,16 @@ func _update_events(_delta):
 
 
 func _update_ambient(delta):
-	bridge_auto.position = Vector3(fmod(clock * 2.6, 34.0) - 17.0, 3.62, -15.4)
+	bridge_auto.position = Vector3(fmod(clock * 2.6, 110.0) - 55.0, 3.62, -15.4)
 	var type = game.event.get("type", "")
 	traffic.visible = type != "bus" and type != "elephant" and blend < 0.05
-	traffic.position = Vector3(17.0 - fmod(clock * 3.4, 34.0), 0, -6.2)
+	traffic.position = Vector3(55.0 - fmod(clock * 3.4, 110.0), 0, -6.2)
 	traffic.rotation.y = PI
 	traffic.position.y = absf(sin(clock * 14.0)) * 0.015
 	traffic2.visible = blend < 0.05
-	traffic2.position = Vector3(fmod(clock * 2.7 + 9.0, 40.0) - 20.0, absf(sin(clock * 13.0)) * 0.015, -10.2)
+	traffic2.position = Vector3(fmod(clock * 2.7 + 64.0, 110.0) - 55.0, absf(sin(clock * 13.0)) * 0.015, -8.3)
 	lorry.visible = blend < 0.05
-	lorry.position = Vector3(fmod(clock * 1.9 + 31.0, 52.0) - 26.0, absf(sin(clock * 10.0)) * 0.012, -12.1)
+	lorry.position = Vector3(fmod(clock * 1.9 + 62.0, 110.0) - 55.0, absf(sin(clock * 10.0)) * 0.012, -12.1)
 	boat.position = Vector3(fmod(clock * 0.9, 36.0) - 18.0, 0.02, 8.5)
 	pookalam.visible = game.is_onam()
 
@@ -881,7 +882,7 @@ func _update_light(delta, type, rainy):
 	var key = "%d|%s" % [int(dusk * 4.0), rainy]
 	if key != sky_key:
 		sky_key = key
-		var top = Color("#40609e").lerp(Color("#33366e"), dusk)
+		var top = Color("#2e62b8").lerp(Color("#33366e"), dusk)
 		var horizon = Color("#ffd9ae").lerp(Color("#ff9a70"), dusk)
 		if rainy:
 			top = Color("#4c5866")

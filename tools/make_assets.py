@@ -61,7 +61,7 @@ h = noise(24, 70)
 v = 0.5 + noise(3, 10) * 0.08 + lit(h, 0.08) + noise(70, 127) * 0.04
 layers.append(gray(v))
 # 7 asphalt with patches and cracks
-v = 0.5 + noise(60, 127) * 0.10 + noise(2, 6) * 0.07
+v = 0.5 + noise(60, 127) * 0.10 + noise(2, 6) * 0.025
 v[np.abs(noise(4, 10)) < 0.025] *= 0.7
 layers.append(gray(v))
 # 8 leaf veins

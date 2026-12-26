@@ -2,6 +2,7 @@ extends Node
 # Game rules and saved state. No drawing and no UI here.
 
 const Data = preload("res://scripts/data.gd")
+const L = preload("res://scripts/lang.gd")
 
 signal toast(text)
 signal sound(kind)
@@ -24,6 +25,7 @@ var unlocked = ["semiya"]
 var levels = {}
 var pots = {}
 var sound_on = true
+var lang = "" # empty until the player has chosen
 var won = false
 var seen_intro = false
 var day = 1
@@ -118,11 +120,11 @@ func start_cook(key, quiet = false):
 	if not can_cook(key):
 		if not quiet:
 			if pots[key]["batch"] == 0 and cooking_count() >= burners():
-				toast.emit("All stoves busy! Expand the shop for more.")
+				toast.emit(L.t("All stoves busy! Expand the shop for more."))
 			elif pots[key]["stock"] >= capacity():
-				toast.emit("Uruli is already full.")
+				toast.emit(L.t("Uruli is already full."))
 			elif money < Data.PAYASAM[key]["cost"]:
-				toast.emit("Not enough money for ingredients.")
+				toast.emit(L.t("Not enough money for ingredients."))
 		return
 	var glasses = cook_glasses(key)
 	money -= glasses * Data.PAYASAM[key]["cost"]
@@ -154,7 +156,7 @@ func pick_topping(key):
 
 
 func say(c, text):
-	speech = {"id": c["id"], "who": Data.PEOPLE[c["kind"]]["name"], "text": text, "t": 2.8}
+	speech = {"id": c["id"], "who": L.t(Data.PEOPLE[c["kind"]]["name"]), "text": L.t(text), "t": 2.8}
 
 
 func serve(c, by_helper = false):
@@ -209,7 +211,7 @@ func serve(c, by_helper = false):
 	if person["look"] == "neta":
 		bus_left += 2
 		bus_timer = 0.8
-		toast.emit("അണികൾ വരുന്നു! The Neta's followers are coming.")
+		toast.emit(L.t("അണികൾ വരുന്നു! The Neta's followers are coming."))
 
 
 func buy_upgrade(key):
@@ -220,7 +222,7 @@ func buy_upgrade(key):
 	money -= costs[lv]
 	levels[key] = lv + 1
 	sound.emit("buy")
-	toast.emit(Data.UPGRADES[key]["name"] + " upgraded!")
+	toast.emit(L.t("%s upgraded!") % L.t(Data.UPGRADES[key]["name"]))
 	changed.emit()
 	save_game()
 
@@ -232,7 +234,7 @@ func unlock_variety(key):
 	money -= info["unlock"]
 	unlocked.append(key)
 	sound.emit("buy")
-	toast.emit("New on the menu: " + info["name"] + "!")
+	toast.emit(L.t("New on the menu: %s!") % L.t(info["name"]))
 	changed.emit()
 	_check_win()
 	save_game()
@@ -247,8 +249,8 @@ func expand_shop():
 	money -= cost
 	stage += 1
 	sound.emit("buy")
-	var extra = "  Customers now ask for പഴം and പപ്പടം!" if stage == 1 else ""
-	toast.emit("Welcome to your " + Data.STAGES[stage]["name"] + "!" + extra)
+	var extra = L.t("  Customers now ask for പഴം and പപ്പടം!") if stage == 1 else ""
+	toast.emit(L.t("Welcome to your %s!") % L.t(Data.STAGES[stage]["name"]) + extra)
 	changed.emit()
 	expanded.emit()
 	_check_win()
@@ -258,7 +260,7 @@ func expand_shop():
 func _check_win():
 	if not won and stage == Data.STAGES.size() - 1 and unlocked.size() == Data.ORDER.size():
 		won = true
-		toast.emit("കേരളത്തിന്റെ പായസ രാജാവ്! You are the Payasam King!")
+		toast.emit(L.t("കേരളത്തിന്റെ പായസ രാജാവ്! You are the Payasam King!"))
 
 
 # ---------- events ----------
@@ -272,10 +274,10 @@ func shoo():
 	earned += 10
 	today["earned"] += 10
 	if type == "crow":
-		toast.emit("കാക്ക ഓടി! You saved the payasam. +₹10")
+		toast.emit(L.t("കാക്ക ഓടി! You saved the payasam. +₹10"))
 		sound.emit("crow")
 	else:
-		toast.emit("പശു പോയി! The road is clear. +₹10")
+		toast.emit(L.t("പശു പോയി! The road is clear. +₹10"))
 		sound.emit("moo")
 
 
@@ -284,7 +286,7 @@ func deliver_wedding():
 		return
 	var key = event["want"]
 	if pots[key]["stock"] < event["qty"]:
-		toast.emit("Need %d glasses of %s first!" % [event["qty"], Data.PAYASAM[key]["name"]])
+		toast.emit(L.t("Need %d glasses of %s first!") % [event["qty"], L.t(Data.PAYASAM[key]["name"])])
 		sound.emit("no")
 		return
 	pots[key]["stock"] -= event["qty"]
@@ -292,7 +294,7 @@ func deliver_wedding():
 	earned += event["reward"]
 	today["earned"] += event["reward"]
 	rating = minf(5.0, rating + 0.3)
-	toast.emit("കല്യാണം ഗംഭീരം! Wedding order paid ₹%d" % event["reward"])
+	toast.emit(L.t("കല്യാണം ഗംഭീരം! Wedding order paid ₹%d") % event["reward"])
 	event = {}
 	sound.emit("drum")
 
@@ -309,26 +311,26 @@ func start_event(type):
 		event = {"type": type, "time": 9.0}
 		bus_left = 4
 		bus_timer = 2.5
-		toast.emit("KSRTC bus stopped! Rush time!")
+		toast.emit(L.t("KSRTC bus stopped! Rush time!"))
 		sound.emit("horn")
 	elif type == "crow":
 		event = {"type": type, "time": 6.0, "x": randf_range(-2.0, 2.0)}
-		toast.emit("A crow is eyeing your payasam. TAP IT!")
+		toast.emit(L.t("A crow is eyeing your payasam. TAP IT!"))
 		sound.emit("crow")
 	elif type == "rain":
 		event = {"type": type, "time": 22.0}
-		toast.emit("മഴ! Fewer customers, double tips.")
+		toast.emit(L.t("മഴ! Fewer customers, double tips."))
 	elif type == "elephant":
 		event = {"type": type, "time": 13.0}
-		toast.emit("ആന! Everyone is busy watching. Nobody gets impatient.")
+		toast.emit(L.t("ആന! Everyone is busy watching. Nobody gets impatient."))
 		sound.emit("trumpet")
 	elif type == "cow":
 		event = {"type": type, "time": 10.0}
-		toast.emit("A cow is blocking your customers. TAP IT!")
+		toast.emit(L.t("A cow is blocking your customers. TAP IT!"))
 		sound.emit("moo")
 	elif type == "powercut":
 		event = {"type": type, "time": 12.0}
-		toast.emit("Current പോയി! Helper and machine are resting.")
+		toast.emit(L.t("Current പോയി! Helper and machine are resting."))
 		sound.emit("no")
 	else:
 		var key = unlocked.pick_random()
@@ -336,7 +338,7 @@ func start_event(type):
 		var qty = randi_range(int(cap * 0.6), cap)
 		event = {"type": "wedding", "time": 45.0, "want": key, "qty": qty,
 			"reward": int(price(key) * qty * 1.8)}
-		toast.emit("കല്യാണ order! Fill it before time runs out.")
+		toast.emit(L.t("കല്യാണ order! Fill it before time runs out."))
 		sound.emit("drum")
 
 
@@ -351,9 +353,9 @@ func _end_event():
 			var key = full.pick_random()
 			var gone = int(ceil(pots[key]["stock"] / 3.0))
 			pots[key]["stock"] -= gone
-			toast.emit("The crow took %d glasses. Shameless!" % gone)
+			toast.emit(L.t("The crow took %d glasses. Shameless!") % gone)
 	elif type == "wedding":
-		toast.emit("Wedding party bought from the other shop.")
+		toast.emit(L.t("Wedding party bought from the other shop."))
 	event = {}
 
 
@@ -443,7 +445,7 @@ func _process(delta):
 	if is_onam() and not maveli_done and day_time > 25.0 and not closing:
 		if spawn_customer(6, Data.PEOPLE.size() - 1):
 			maveli_done = true
-			toast.emit("മാവേലി വന്നു! Serve the king for 5x pay.")
+			toast.emit(L.t("മാവേലി വന്നു! Serve the king for 5x pay."))
 			sound.emit("drum")
 
 	if bus_left > 0 and not closing:
@@ -512,7 +514,7 @@ func _end_day():
 func next_day():
 	day_waiting = false
 	if is_onam():
-		toast.emit("ഓണാശംസകൾ! Onam rush, 25% more pay.")
+		toast.emit(L.t("ഓണാശംസകൾ! Onam rush, 25% more pay."))
 
 
 func _update_customers(delta):
@@ -563,7 +565,7 @@ func _rescue_if_broke():
 	pots["semiya"]["batch"] = 4
 	pots["semiya"]["left"] = 4.0
 	pots["semiya"]["total"] = 4.0
-	toast.emit("Ammachi gave you free semiya. Don't waste it!")
+	toast.emit(L.t("Ammachi gave you free semiya. Don't waste it!"))
 
 
 # ---------- save / load ----------
@@ -577,7 +579,7 @@ func save_game():
 		stocks[key] = pots[key]["stock"] + pots[key]["batch"]
 	var d = {"money": money, "earned": earned, "served": served, "lost": lost,
 		"rating": rating, "stage": stage, "unlocked": unlocked, "levels": levels,
-		"stocks": stocks, "sound": sound_on, "won": won, "intro": seen_intro,
+		"stocks": stocks, "sound": sound_on, "lang": lang, "won": won, "intro": seen_intro,
 		"day": day, "day_time": day_time, "today": today}
 	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -597,6 +599,7 @@ func load_game():
 	rating = float(d.get("rating", 3.0))
 	stage = clampi(int(d.get("stage", 0)), 0, Data.STAGES.size() - 1)
 	sound_on = bool(d.get("sound", true))
+	lang = str(d.get("lang", ""))
 	won = bool(d.get("won", false))
 	seen_intro = bool(d.get("intro", false))
 	day = maxi(1, int(d.get("day", 1)))

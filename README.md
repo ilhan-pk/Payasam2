@@ -58,3 +58,7 @@ you add the keystore secrets described in `.github/workflows/android.yml`.
 - `tests/smoke.gd`: headless run through every stage and event
 
 Font: GNU FreeFont (see `assets/FONT_LICENSE.txt`).
+
+## Language
+
+The first launch asks for English or Malayalam. The start screen has a button to change it. All text lives in `scripts/lang.gd`.

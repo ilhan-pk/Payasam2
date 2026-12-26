@@ -21,6 +21,8 @@ static func build(parent, stage):
 	_ground(solid)
 	_near_rows(solid, town)
 	_tall_row(solid, town)
+	_road_houses(here)
+	_poles(solid)
 	_landmarks(solid, town)
 	_side_streets(here)
 	_gardens(here)
@@ -35,9 +37,9 @@ static func build(parent, stage):
 		_hoarding(solid, town)
 	if stage >= 3:
 		_festival_lights(solid)
-	for i in range(12 + stage * 4):
+	for i in range(34 + stage * 6):
 		var side = -1.0 if i % 2 == 0 else 1.0
-		var spot = Vector3(side * (11.5 + fmod(i * 3.7, 24.0)), 0, -18.0 - fmod(i * 5.3, 14.0))
+		var spot = Vector3(side * (11.5 + fmod(i * 7.3, 60.0)), 0, -18.0 - fmod(i * 5.3, 14.0))
 		Models.palm(trees, spot, 6.0 + (i % 4), side)
 	Kit.squash_cells(trees)
 	Kit.squash_cells(solid)
@@ -68,27 +70,45 @@ static func _house(solid, town, x, z, width, height, pick, front = 1.0, label = 
 
 static func _ground(solid):
 	Kit.use("ground")
-	Kit.box(solid, Vector3(110, 0.1, 42), Vector3(0, -0.2, -38.0), Color("#8f6a3c"))
+	Kit.box(solid, Vector3(180, 0.1, 42), Vector3(0, -0.2, -38.0), Color("#8f6a3c"))
 	Kit.use("road")
-	Kit.box(solid, Vector3(110, 0.02, 3.6), Vector3(0, -0.1, -19.0), Color("#3a3d42"))
+	Kit.box(solid, Vector3(180, 0.02, 3.6), Vector3(0, -0.1, -19.0), Color("#3a3d42"))
 
 
 static func _near_rows(solid, town):
 	var n = 0
 	for side in [-1.0, 1.0]:
-		for i in range(5):
+		for i in range(14):
 			var x = side * (13.8 + i * 4.6)
 			_house(solid, town, x, -15.0, 4.0, 2.7 + (n % 3) * 0.7, n + 2, 1.0, SHOPS[n % SHOPS.size()])
 			n += 1
 
 
 static func _tall_row(solid, town):
-	for i in range(19):
-		var x = -40.5 + i * 4.5
+	for i in range(37):
+		var x = -81.0 + i * 4.5
 		_house(solid, town, x, -23.0 - (i % 3) * 0.8, 3.8, 5.6 + ((i * 7) % 5) * 0.7, i)
 		if i % 4 == 1:
 			Kit.use("plain")
 			Kit.cyl(solid, 0.55, 0.55, 0.8, Vector3(x, 6.9 + ((i * 7) % 5) * 0.7, -23.0 - (i % 3) * 0.8), Color("#212529"), 12)
+
+
+# houses on your side of the road, so that both ways look like a long street
+static func _road_houses(here):
+	for side in [-1.0, 1.0]:
+		for i in range(11):
+			var x = side * (22.5 + i * 5.2)
+			var n = i * 2 + (1 if side > 0.0 else 0)
+			_house(here, here, x, -1.0 + (i % 3) * 0.4, 4.2, 2.6 + (n % 3) * 0.8, n + 3, -1.0, SHOPS[(n + 3) % SHOPS.size()])
+
+
+static func _poles(solid):
+	Kit.use("wall")
+	for side in [-1.0, 1.0]:
+		for i in range(1, 6):
+			var x = side * (8.6 + i * 11.0)
+			Kit.cyl(solid, 0.11, 0.16, 5.2, Vector3(x, 2.6, 1.9), Color("#77736c"), 8)
+			Kit.box(solid, Vector3(1.0, 0.08, 0.1), Vector3(x, 4.8, 1.9), Color("#55514b"))
 
 
 static func _landmarks(solid, _town):
@@ -156,9 +176,9 @@ static func _gardens(solid):
 static func _far_bank(solid):
 	# village across the backwater, seen when the camera turns around
 	Kit.use("ground")
-	Kit.box(solid, Vector3(100, 0.3, 14), Vector3(0, 0.0, 23.0), Color("#6b8e23"))
-	for i in range(15):
-		var x = -35.0 + i * 5.0
+	Kit.box(solid, Vector3(170, 0.3, 14), Vector3(0, 0.0, 23.0), Color("#6b8e23"))
+	for i in range(31):
+		var x = -75.0 + i * 5.0
 		var z = 20.0 + (i % 3) * 2.0
 		Kit.use("wall")
 		Kit.box(solid, Vector3(2.6, 1.8, 2.0), Vector3(x, 1.0, z), Color(WALLS[(i * 5) % WALLS.size()]))
@@ -169,8 +189,8 @@ static func _far_bank(solid):
 
 static func _hills(solid):
 	Kit.use("leaf")
-	for i in range(13):
-		var x = -72.0 + i * 12.0
+	for i in range(21):
+		var x = -120.0 + i * 12.0
 		var tall = 9.0 + ((i * 5) % 7)
 		Kit.ball(solid, 1.0, Vector3(x, 0.0, -54.0 - (i % 2) * 6.0), Color("#2b6a45") if i % 2 == 0 else Color("#3b7d55"), Vector3(11.0, tall, 6.0))
 

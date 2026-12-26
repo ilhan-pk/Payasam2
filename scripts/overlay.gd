@@ -3,6 +3,7 @@ extends Control
 # Left thumb walks, drag elsewhere to look, short tap to use something.
 
 const Data = preload("res://scripts/data.gd")
+const L = preload("res://scripts/lang.gd")
 const FONT = preload("res://assets/FreeSansBold.ttf")
 const STICK = 85.0
 
@@ -169,10 +170,10 @@ func _draw_order(c):
 	draw_circle(dot, 13.0, Data.PAYASAM[c["want"]]["color"])
 	draw_arc(dot, 13.0, 0.0, TAU, 18, Color("#5c3b1e"), 2.0)
 	_text("×%d" % c["qty"], at.x + 14, rect.position.y + 33, 80, 28, Color("#212529"))
-	_text(Data.PAYASAM[c["want"]]["ml"], at.x, rect.position.y + 56, 126, 19, Color("#495057"))
+	_text(L.t(Data.PAYASAM[c["want"]]["ml"]), at.x, rect.position.y + 56, 126, 19, Color("#495057"))
 	if c["top"] != "":
 		var got = game.holding == c["top"]
-		_text("+ " + Data.TOPPINGS[c["top"]]["ml"], at.x, rect.position.y + 79, 126, 20,
+		_text("+ " + L.t(Data.TOPPINGS[c["top"]]["ml"]), at.x, rect.position.y + 79, 126, 20,
 			Color("#2b8a3e") if got else Color("#d9480f"))
 	var p = clampf(c["patience"] / c["max"], 0.0, 1.0)
 	var bar = Color("#e03131").lerp(Color("#2f9e44"), p)

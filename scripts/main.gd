@@ -2,6 +2,7 @@ extends Control
 # Builds the landscape HUD and connects it to the game and the 3D world.
 
 const Data = preload("res://scripts/data.gd")
+const L = preload("res://scripts/lang.gd")
 const Game = preload("res://scripts/game.gd")
 const World = preload("res://scripts/world.gd")
 const Overlay = preload("res://scripts/overlay.gd")
@@ -49,6 +50,11 @@ func _ready():
 		game.no_save = true
 	else:
 		game.load_game()
+	if test_mode:
+		game.lang = "en"
+	if game.lang == "":
+		game.lang = L.chosen
+	L.code = game.lang if game.lang != "" else "en"
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.enabled = game.sound_on
@@ -69,7 +75,10 @@ func _ready():
 	add_child(game)
 	_on_changed()
 	get_tree().quit_on_go_back = false
-	_show_intro()
+	if game.lang == "":
+		_show_language()
+	else:
+		_show_intro()
 	if not test_mode:
 		_show_splash()
 
@@ -222,7 +231,7 @@ func _build_hud():
 	# day goal
 	var goal = PanelContainer.new()
 	goal.add_theme_stylebox_override("panel", _style(GREEN, 22, 10, 3, GOLD, 6))
-	_place(goal, Control.PRESET_CENTER_TOP, -180, 10, 180, 70)
+	_place(goal, Control.PRESET_CENTER_TOP, -200, 10, 200, 70)
 	hud.add_child(goal)
 	var goal_box = VBoxContainer.new()
 	goal_box.add_theme_constant_override("separation", 4)
@@ -247,7 +256,7 @@ func _build_hud():
 	_place(top, Control.PRESET_TOP_RIGHT, -440, 10, -10, 80)
 	hud.add_child(top)
 	for t in [["upgrades", "Upgrades"], ["grow", "Grow"]]:
-		var b = _button(t[1], Color("#b83b14") if t[0] == "upgrades" else Color("#0b7a4b"), 22)
+		var b = _button(L.t(t[1]), Color("#b83b14") if t[0] == "upgrades" else Color("#0b7a4b"), 22)
 		b.custom_minimum_size = Vector2(120, 70)
 		b.pressed.connect(_open_drawer.bind(t[0]))
 		top.add_child(b)
@@ -289,14 +298,14 @@ func _build_drawer():
 	var box = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	drawer.add_child(box)
-	var heading = _label("★ കട നവീകരണം ★", 30, GOLD)
+	var heading = _label(L.t("★ കട നവീകരണം ★"), 30, GOLD)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(heading)
 	var head = HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
 	for t in [["upgrades", "Upgrades"], ["grow", "Grow"]]:
-		var b = _button(t[1], Color("#2b6b55"), 26)
+		var b = _button(L.t(t[1]), Color("#2b6b55"), 26)
 		b.custom_minimum_size = Vector2(0, 72)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_open_drawer.bind(t[0]))
@@ -350,7 +359,7 @@ func _build_cook_bar():
 		b.set_meta("progress", progress)
 	if game.stage >= 1:
 		for key in Data.TOPPINGS:
-			var b = _button(Data.TOPPINGS[key]["ml"], Color("#5f3dc4"), 25)
+			var b = _button(L.t(Data.TOPPINGS[key]["ml"]), Color("#5f3dc4"), 25)
 			b.custom_minimum_size = Vector2(100, 96)
 			b.pressed.connect(game.pick_topping.bind(key))
 			cook_bar.add_child(b)
@@ -370,18 +379,18 @@ func _update_cook_bar():
 		progress.visible = pot["batch"] > 0
 		progress.value = 1.0 - pot["left"] / pot["total"]
 		if pot["batch"] > 0:
-			action = "STIR! %d%%" % int(clampf(1.0 - pot["left"] / pot["total"], 0.0, 1.0) * 100.0)
+			action = L.t("STIR! %d%%") % int(clampf(1.0 - pot["left"] / pot["total"], 0.0, 1.0) * 100.0)
 		elif pot["stock"] >= game.capacity():
-			action = "FULL"
+			action = L.t("FULL")
 			b.disabled = true
 		elif game.cooking_count() >= game.burners():
-			action = "Stove busy"
+			action = L.t("Stove busy")
 			b.disabled = true
 		else:
 			var glasses = game.cook_glasses(key)
-			action = "COOK ₹%d" % (glasses * info["cost"])
+			action = L.t("COOK ₹%d") % (glasses * info["cost"])
 			b.disabled = glasses <= 0
-		b.text = "%s  %d/%d\n%s" % [info["ml"], pot["stock"], game.capacity(), action]
+		b.text = "%s  %d/%d\n%s" % [L.t(info["ml"]), pot["stock"], game.capacity(), action]
 	for key in Data.TOPPINGS:
 		if cook_buttons.has(key):
 			_paint(cook_buttons[key], Color("#2f9e44") if game.holding == key else Color("#5f3dc4"))
@@ -479,11 +488,11 @@ func _update_upgrade(key, r):
 	var up = Data.UPGRADES[key]
 	var lv = game.levels[key]
 	var costs = up["costs"]
-	r["title"].text = "%s  (%d/%d)" % [up["name"], lv, costs.size()]
-	r["sub"].text = up["desc"]
+	r["title"].text = "%s  (%d/%d)" % [L.t(up["name"]), lv, costs.size()]
+	r["sub"].text = L.t(up["desc"])
 	var btn = r["btn"]
 	if lv >= costs.size():
-		btn.text = "MAX"
+		btn.text = L.t("MAX")
 		btn.disabled = true
 	else:
 		btn.text = "₹%d" % costs[lv]
@@ -494,30 +503,30 @@ func _update_stage(r):
 	if game.stage >= Data.STAGES.size() - 1:
 		return
 	var next = Data.STAGES[game.stage + 1]
-	r["title"].text = "Expand: " + next["name"]
-	r["sub"].text = "+1 stove, better prices, more people"
+	r["title"].text = L.t("Expand: %s") % L.t(next["name"])
+	r["sub"].text = L.t("+1 stove, better prices, more people")
 	r["btn"].text = "₹%d" % next["cost"]
 	r["btn"].disabled = game.money < next["cost"]
 
 
 func _update_unlock(key, r):
 	var info = Data.PAYASAM[key]
-	r["title"].text = info["name"]
+	r["title"].text = L.t(info["name"])
 	var btn = r["btn"]
 	if game.stage < info["stage"]:
-		r["sub"].text = "Needs: " + Data.STAGES[info["stage"]]["name"]
-		btn.text = "LOCKED"
+		r["sub"].text = L.t("Needs: %s") % L.t(Data.STAGES[info["stage"]]["name"])
+		btn.text = L.t("LOCKED")
 		btn.disabled = true
 	else:
-		r["sub"].text = "New variety  •  ₹%d a glass" % game.price(key)
+		r["sub"].text = L.t("New variety  •  ₹%d a glass") % game.price(key)
 		btn.text = "₹%d" % info["unlock"]
 		btn.disabled = game.money < info["unlock"]
 
 
 func _update_stats(r):
-	r["title"].text = "Served %d  •  Lost %d" % [game.served, game.lost]
-	r["sub"].text = "Total earned ₹%d" % game.earned
-	r["btn"].text = "Tap again\nto erase" if reset_armed > 0.0 else "New game"
+	r["title"].text = L.t("Served %d  •  Lost %d") % [game.served, game.lost]
+	r["sub"].text = L.t("Total earned ₹%d") % game.earned
+	r["btn"].text = L.t("Tap again\nto erase") if reset_armed > 0.0 else L.t("New game")
 
 
 func _reset_pressed():
@@ -537,19 +546,19 @@ func _refresh():
 	if game == null:
 		return
 	money_label.text = str(game.money)
-	info_label.text = "★ %.1f  •  %s" % [game.rating, Data.STAGES[game.stage]["name"]]
-	sound_button.text = "♪ on" if game.sound_on else "♪ off"
-	var festival = "  ★ ഓണം" if game.is_onam() else ""
+	info_label.text = "★ %.1f  •  %s" % [game.rating, L.t(Data.STAGES[game.stage]["name"])]
+	sound_button.text = L.t("♪ on") if game.sound_on else L.t("♪ off")
+	var festival = L.t("  ★ ഓണം") if game.is_onam() else ""
 	if game.day_time >= Data.DAY_LENGTH:
-		goal_label.text = "Closing time! Serve the last ones."
+		goal_label.text = L.t("Closing time! Serve the last ones.")
 	else:
-		goal_label.text = "Day %d%s  •  Served %d/%d" % [game.day, festival, game.today["served"], game.day_goal()]
+		goal_label.text = L.t("Day %d%s  •  Served %d/%d") % [game.day, festival, game.today["served"], game.day_goal()]
 	day_bar.value = clampf(game.day_time / Data.DAY_LENGTH, 0.0, 1.0)
 	var wedding = game.event.get("type", "") == "wedding"
 	wedding_button.visible = wedding
 	if wedding:
 		var key = game.event["want"]
-		wedding_button.text = "കല്യാണം: %d × %s\nTAP TO SEND ₹%d  (%ds)" % [game.event["qty"], Data.PAYASAM[key]["ml"], game.event["reward"], int(game.event["time"])]
+		wedding_button.text = L.t("കല്യാണം: %d × %s\nTAP TO SEND ₹%d  (%ds)") % [game.event["qty"], L.t(Data.PAYASAM[key]["ml"]), game.event["reward"], int(game.event["time"])]
 	_update_cook_bar()
 	for u in updaters:
 		u.call()
@@ -605,14 +614,50 @@ func _show_intro():
 	# The camera looks at your shop from the road until you press start.
 	world.hold_front = true
 	world.blend = 1.0
-	var box = _popup(Control.PRESET_CENTER_BOTTOM, [-460, -266, 460, -12], 0.0)
-	_centered(box, "★ പായസം Simulator ★", 46, GOLD)
-	var how = "Left thumb: walk  •  Drag: look around  •  Tap a pot: cook or stir  •  Tap a customer: serve"
+	var box = _popup(Control.PRESET_CENTER_BOTTOM, [-460, -330, 460, -12], 0.0)
+	_centered(box, L.t("★ പായസം Simulator ★"), 46, GOLD)
+	var how = L.t("Left thumb: walk  •  Drag: look around  •  Tap a pot: cook or stir  •  Tap a customer: serve")
 	_centered(box, how, 20)
-	var start = _button("തുടങ്ങാം! START" if not game.seen_intro else "കട തുറക്കാം! OPEN SHOP", Color("#e8590c"), 32)
+	var start = _button(L.t("തുടങ്ങാം! START") if not game.seen_intro else L.t("കട തുറക്കാം! OPEN SHOP"), Color("#e8590c"), 32)
 	start.custom_minimum_size = Vector2(0, 80)
 	start.pressed.connect(_start_playing)
 	box.add_child(start)
+	var change = _button(L.t("Language: English"), Color("#2b6b55"), 22)
+	change.custom_minimum_size = Vector2(0, 58)
+	change.pressed.connect(_show_language)
+	box.add_child(change)
+
+
+# Asked on the first launch, and again from the start screen.
+func _show_language():
+	world.hold_front = true
+	world.blend = 1.0
+	var box = _popup(Control.PRESET_CENTER, [-300, -200, 300, 200], 0.45)
+	_centered(box, "Choose your language", 30, GOLD)
+	_centered(box, "ഭാഷ തിരഞ്ഞെടുക്കൂ", 30, GOLD)
+	for choice in [["en", "English", Color("#1c6fb8")], ["ml", "മലയാളം", Color("#e8590c")]]:
+		var b = _button(choice[1], choice[2], 34)
+		b.custom_minimum_size = Vector2(0, 88)
+		b.pressed.connect(_set_language.bind(choice[0]))
+		box.add_child(b)
+
+
+func _set_language(code):
+	game.lang = code
+	L.code = code
+	L.chosen = code
+	game.save_game()
+	# build the interface again in the new language
+	for old in [hud, drawer]:
+		remove_child(old)
+		old.queue_free()
+	cook_buttons = {}
+	top_buttons = {}
+	drawer_tabs = {}
+	updaters = []
+	_build_hud()
+	_on_changed()
+	_show_intro()
 
 
 func _start_playing():
@@ -624,17 +669,17 @@ func _start_playing():
 
 func _show_summary(info):
 	var box = _popup(Control.PRESET_CENTER, [-340, -230, 340, 230], 0.55)
-	_centered(box, "Day %d closed!" % info["day"], 40, Color("#ffe066"))
+	_centered(box, L.t("Day %d closed!") % info["day"], 40, Color("#ffe066"))
 	var ratio = float(info["served"]) / info["goal"]
 	var stars = 3 if (ratio >= 1.0 and info["lost"] == 0) else (2 if ratio >= 1.0 else (1 if ratio >= 0.5 else 0))
 	_centered(box, "★".repeat(stars) + "☆".repeat(3 - stars), 52, Color("#ffd43b"))
-	_centered(box, "Served %d of %d  •  Lost %d" % [info["served"], info["goal"], info["lost"]], 26)
-	_centered(box, "Today you earned ₹%d" % info["earned"], 26)
+	_centered(box, L.t("Served %d of %d  •  Lost %d") % [info["served"], info["goal"], info["lost"]], 26)
+	_centered(box, L.t("Today you earned ₹%d") % info["earned"], 26)
 	if info["bonus"] > 0:
-		_centered(box, "Goal bonus +₹%d" % info["bonus"], 28, Color("#8ce99a"))
+		_centered(box, L.t("Goal bonus +₹%d") % info["bonus"], 28, Color("#8ce99a"))
 	else:
-		_centered(box, "Goal missed. Amma says: try harder!", 22, Color("#ffa8a8"))
-	var go = _button("അടുത്ത ദിവസം! NEXT DAY", Color("#e8590c"), 30)
+		_centered(box, L.t("Goal missed. Amma says: try harder!"), 22, Color("#ffa8a8"))
+	var go = _button(L.t("അടുത്ത ദിവസം! NEXT DAY"), Color("#e8590c"), 30)
 	go.custom_minimum_size = Vector2(0, 84)
 	go.pressed.connect(_next_day)
 	box.add_child(go)

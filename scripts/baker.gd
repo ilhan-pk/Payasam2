@@ -3,9 +3,9 @@ extends RefCounted
 # meet the floor are painted once, when the town is built, then blurred into
 # soft edges: red = sunlight, green = openness. It costs nothing per frame.
 
-const AREA = Rect2(-32.0, -30.0, 64.0, 44.0) # x, z
-const SIZE = Vector2i(512, 352)
-const HALF = Vector2i(256, 176)
+const AREA = Rect2(-80.0, -30.0, 160.0, 44.0) # x, z
+const SIZE = Vector2i(1280, 352)
+const HALF = Vector2i(640, 176)
 const Kit = preload("res://scripts/kit.gd")
 
 # things that throw a shadow but do not hide others: [centre, size]

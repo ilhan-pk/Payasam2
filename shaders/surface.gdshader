@@ -54,7 +54,7 @@ void fragment() {
 	float sun = 1.0;
 	if (baked && up_amount > 0.7 && world_pos.y < 0.25) {
 		// the area matches Baker.AREA
-		vec2 map = textureLod(bake_tex, (world_pos.xz - vec2(-32.0, -30.0)) / vec2(64.0, 44.0), 0.0).rg;
+		vec2 map = textureLod(bake_tex, (world_pos.xz - vec2(-80.0, -30.0)) / vec2(160.0, 44.0), 0.0).rg;
 		sun = map.r;
 		col *= mix(vec3(0.50, 0.53, 0.70), vec3(1.0), map.r) * mix(0.6, 1.0, map.g);
 	}
@@ -62,7 +62,7 @@ void fragment() {
 	if (abs(tex_id.x - ROAD) < 0.5 && up_amount > 0.7) {
 		float wet = smoothstep(0.47, 0.56, texture(detail, vec3(obj_pos.xz * 0.06, 6.0)).r);
 		float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-		col = mix(col, vec3(0.75, 0.50, 0.34) * day_tint, wet * glance * (0.3 + 0.4 * sun));
+		col = mix(col, vec3(0.75, 0.50, 0.34) * day_tint, wet * glance * (0.08 + 0.14 * sun));
 	}
 	ALBEDO = col;
 }
