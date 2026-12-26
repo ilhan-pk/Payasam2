@@ -33,6 +33,8 @@ func _process(_delta):
 	var game = main.game
 	var kinds = Data.PEOPLE.size()
 	if frame == 3:
+		main._show_about()
+		main._show_intro()
 		main._start_playing()
 		_play(game, 3.0)
 		for c in game.customers:

@@ -94,6 +94,9 @@ const EN = {
 }
 
 const ML = {
+	"About": "വിവരം",
+	"Back": "തിരികെ",
+	"This game collects no data. Your progress stays on this phone.": "ഈ ഗെയിം ഒരു വിവരവും ശേഖരിക്കുന്നില്ല. നിങ്ങളുടെ പുരോഗതി ഈ ഫോണിൽ തന്നെ ഇരിക്കും.",
 	"Semiya Payasam": "സേമിയ പായസം",
 	"Parippu Pradhaman": "പരിപ്പ് പ്രഥമൻ",
 	"Palada Pradhaman": "പാലട പ്രഥമൻ",

@@ -625,7 +625,33 @@ func _show_intro():
 	var change = _button(L.t("Language: English"), Color("#2b6b55"), 22)
 	change.custom_minimum_size = Vector2(0, 58)
 	change.pressed.connect(_show_language)
-	box.add_child(change)
+	var about = _button(L.t("About"), Color("#2b6b55"), 22)
+	about.custom_minimum_size = Vector2(180, 58)
+	about.pressed.connect(_show_about)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(change)
+	row.add_child(about)
+	box.add_child(row)
+
+
+func _show_about():
+	var box = _popup(Control.PRESET_CENTER, [-460, -320, 460, 320], 0.6)
+	_centered(box, "Payasam Simulator  •  ILHAN GAMES", 28, GOLD)
+	var page = ScrollContainer.new()
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(page)
+	var text = _label(L.t("This game collects no data. Your progress stays on this phone.") + "\n\nFont: GNU FreeFont (GPL with font exception)\n\nMade with Godot Engine\n" + Engine.get_license_text(), 18)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_PASS
+	page.add_child(text)
+	var back = _button(L.t("Back"), Color("#e8590c"), 26)
+	back.custom_minimum_size = Vector2(0, 70)
+	back.pressed.connect(_show_intro)
+	box.add_child(back)
 
 
 # Asked on the first launch, and again from the start screen.

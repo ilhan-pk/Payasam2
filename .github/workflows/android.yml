@@ -1,11 +1,11 @@
-name: Build Android APK
+name: Build Android release
 
 on:
   push:
   workflow_dispatch:
 
 env:
-  GODOT: "4.4.1"
+  GODOT: "4.7.2"
 
 jobs:
   apk:
@@ -37,7 +37,7 @@ jobs:
             -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
           mkdir -p $HOME/.config/godot
-          cat > $HOME/.config/godot/editor_settings-4.4.tres <<EOF
+          cat > $HOME/.config/godot/editor_settings-4.7.tres <<EOF
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
@@ -60,6 +60,8 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > $HOME/release.keystore
           else
+            echo "::warning::No upload key in the secrets. These builds are for testing only, do not publish them."
+            echo "SUFFIX=-TEST-ONLY" >> $GITHUB_ENV
             KEYSTORE_ALIAS=payasam
             KEYSTORE_PASSWORD=$(openssl rand -hex 16)
             echo "::add-mask::$KEYSTORE_PASSWORD"
@@ -79,41 +81,73 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error" import.log run.log smoke.log; then exit 1; fi
           grep "SMOKE OK" smoke.log
 
-      # one small APK per processor type, each its own download
+      # universal: one file for every phone (32 and 64 bit ARM), for stores like Uptodown.
+      # The single-processor APKs are smaller downloads.
       - name: Export APKs
         run: |
           mkdir -p build
+          cp export_presets.cfg /tmp/presets.cfg
           ALL="armeabi-v7a arm64-v8a x86 x86_64"
-          for pair in armeabi-v7a:32bit-arm arm64-v8a:64bit-arm x86:x86 x86_64:x86_64; do
+          for pair in "universal:armeabi-v7a arm64-v8a" "32bit-arm:armeabi-v7a" "64bit-arm:arm64-v8a" "x86:x86" "x86_64:x86_64"; do
+            name="${pair%%:*}"
+            want=" ${pair#*:} "
             for abi in $ALL; do
               on=false
-              if [ "$abi" = "${pair%:*}" ]; then on=true; fi
+              if [[ "$want" == *" $abi "* ]]; then on=true; fi
               sed -i "s|^architectures/$abi=.*|architectures/$abi=$on|" export_presets.cfg
             done
-            $HOME/godot/godot --headless --export-release "Android" "build/payasam-${pair#*:}.apk"
-            test -s "build/payasam-${pair#*:}.apk"
+            $HOME/godot/godot --headless --export-release "Android" "build/payasam-$name.apk"
+            test -s "build/payasam-$name.apk"
           done
+          cp /tmp/presets.cfg export_presets.cfg
+
+      - name: Export Play Store bundle (AAB)
+        run: |
+          timeout 900 $HOME/godot/godot --headless --install-android-build-template --export-release "Android AAB" build/payasam.aab
+          test -s build/payasam.aab
           ls -l build
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: payasam-32bit-arm
-          path: build/payasam-32bit-arm.apk
+      - name: Check signature, target version and 16 KB alignment
+        run: |
+          TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $TOOLS/apksigner verify --print-certs build/payasam-universal.apk | head -3
+          $TOOLS/aapt dump badging build/payasam-universal.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission|native-code"
+          $TOOLS/zipalign -c -P 16 4 build/payasam-universal.apk && echo "16 KB zip alignment OK"
+          unzip -q -o build/payasam-universal.apk "lib/arm64-v8a/*" -d /tmp/so
+          for so in /tmp/so/lib/arm64-v8a/*.so; do
+            echo "$(basename $so) LOAD align: $(readelf -lW $so | awk '$1=="LOAD"{print $NF}' | sort -u | tr '\n' ' ')"
+          done
+          jarsigner -verify build/payasam.aab | head -2
 
       - uses: actions/upload-artifact@v4
         with:
-          name: payasam-64bit-arm
+          name: payasam-universal${{ env.SUFFIX }}
+          path: build/payasam-universal.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payasam-64bit-arm${{ env.SUFFIX }}
           path: build/payasam-64bit-arm.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: payasam-x86
+          name: payasam-32bit-arm${{ env.SUFFIX }}
+          path: build/payasam-32bit-arm.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payasam-x86${{ env.SUFFIX }}
           path: build/payasam-x86.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: payasam-x86_64
+          name: payasam-x86_64${{ env.SUFFIX }}
           path: build/payasam-x86_64.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payasam-playstore-aab${{ env.SUFFIX }}
+          path: build/payasam.aab
 
       - name: Vulkan screenshots (also catches shader errors)
         run: |
