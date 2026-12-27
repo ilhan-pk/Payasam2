@@ -112,6 +112,7 @@ jobs:
           TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           $TOOLS/apksigner verify --print-certs build/payasam-universal.apk | head -3
           $TOOLS/aapt dump badging build/payasam-universal.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission|native-code"
+          $TOOLS/aapt2 dump badging build/payasam-universal.apk | grep -E "uses-feature|opengles|uses-gl" || true
           $TOOLS/zipalign -c -P 16 4 build/payasam-universal.apk && echo "16 KB zip alignment OK"
           unzip -q -o build/payasam-universal.apk "lib/arm64-v8a/*" -d /tmp/so
           for so in /tmp/so/lib/arm64-v8a/*.so; do

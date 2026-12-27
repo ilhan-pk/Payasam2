@@ -25,6 +25,10 @@ varying flat vec2 tex_id;
 
 void vertex() {
 	vec3 paint = tint.rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// OpenGL (phones without Vulkan) hands colours over as they are, not as light
+	paint = pow(paint, vec3(2.2));
+#endif
 	float lit = 1.0 - full_bright;
 	tex_id = tex_info;
 	if (vertex_paint) {
@@ -64,5 +68,9 @@ void fragment() {
 		float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		col = mix(col, vec3(0.75, 0.50, 0.34) * day_tint, wet * glance * (0.08 + 0.14 * sun));
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// and shows what it is given, so turn light back into screen colour here
+	col = sqrt(col);
+#endif
 	ALBEDO = col;
 }

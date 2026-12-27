@@ -636,6 +636,16 @@ func _show_intro():
 	box.add_child(row)
 
 
+# Which graphics system this phone is really using, for bug reports.
+func _device_info():
+	var screen = DisplayServer.window_get_size()
+	return "Version %s\nGraphics: %s / %s\nGPU: %s (%s)\nScreen: %d x %d  •  3D scale %.2f" % [
+		ProjectSettings.get_setting("application/config/version", "3.0"),
+		RenderingServer.get_current_rendering_driver_name(), RenderingServer.get_current_rendering_method(),
+		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(),
+		screen.x, screen.y, get_viewport().scaling_3d_scale]
+
+
 func _show_about():
 	var box = _popup(Control.PRESET_CENTER, [-460, -320, 460, 320], 0.6)
 	_centered(box, "Payasam Simulator  •  ILHAN GAMES", 28, GOLD)
@@ -643,7 +653,7 @@ func _show_about():
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(page)
-	var text = _label(L.t("This game collects no data. Your progress stays on this phone.") + "\n\nFont: GNU FreeFont (GPL with font exception)\n\nMade with Godot Engine\n" + Engine.get_license_text(), 18)
+	var text = _label(L.t("This game collects no data. Your progress stays on this phone.") + "\n\n" + _device_info() + "\n\nFont: GNU FreeFont (GPL with font exception)\n\nMade with Godot Engine\n" + Engine.get_license_text(), 18)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.mouse_filter = Control.MOUSE_FILTER_PASS
